@@ -32,7 +32,6 @@
 
   let wrap = $state<HTMLDivElement | null>(null)
   let canvas = $state<HTMLCanvasElement | null>(null)
-  let ctx: CanvasRenderingContext2D | null = null
   let dragging = false
   let dragStart = { x: 0, y: 0, panX: 0, panY: 0 }
 
@@ -225,7 +224,10 @@
       canvas.width = Math.round(width * dpr)
       canvas.height = Math.round(height * dpr)
     }
-    ctx = ctx ?? canvas.getContext('2d')
+    // Always resolve the context from the live canvas: toggling to the list
+    // view recreates the element, and a cached context would keep drawing into
+    // the detached one (the map came back blank).
+    const ctx = canvas.getContext('2d')
     if (!ctx) return
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     ctx.clearRect(0, 0, width, height)
