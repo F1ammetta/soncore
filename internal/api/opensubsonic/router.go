@@ -57,6 +57,8 @@ func New(database *db.DB, cfg *config.Config, authenticator *auth.Authenticator,
 		// System
 		"ping":                      h.ping,
 		"getLicense":                h.getLicense,
+		"getUser":                   h.getUser,
+		"getUsers":                  h.getUsers,
 		"tokenInfo":                 h.tokenInfo,
 		"getOpenSubsonicExtensions": h.getOpenSubsonicExtensions,
 		"getMusicFolders":           h.getMusicFolders,

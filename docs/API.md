@@ -7,8 +7,8 @@ and Web UI session JWTs.
 
 ## OpenSubsonic (`/rest`)
 
-* **System** — `ping`, `getLicense`, `tokenInfo`, `getOpenSubsonicExtensions`,
-  `getMusicFolders`, `getScanStatus`, `startScan`
+* **System** — `ping`, `getLicense`, `tokenInfo`, `getUser`, `getUsers`,
+  `getOpenSubsonicExtensions`, `getMusicFolders`, `getScanStatus`, `startScan`
 * **Browsing** — `getIndexes`, `getMusicDirectory`, `getArtists`, `getArtist`,
   `getAlbum`, `getSong`, `getGenres`, `getAlbumList`, `getAlbumList2`,
   `search2`, `search3`
