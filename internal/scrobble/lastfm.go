@@ -37,7 +37,9 @@ func (e *APIError) Error() string { return fmt.Sprintf("last.fm %d: %s", e.Code,
 // Permanent reports whether retrying cannot succeed (bad key, dead session).
 func (e *APIError) Permanent() bool {
 	switch e.Code {
-	case 4, 6, 9, 10, 13, 26:
+	// 33 is "the owner of this API key must have an active Pro subscription";
+	// retrying cannot fix it, and treating it as transient would spin.
+	case 4, 6, 9, 10, 13, 26, 33:
 		return true
 	}
 	return false
