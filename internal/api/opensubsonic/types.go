@@ -55,6 +55,8 @@ type Envelope struct {
 	Lyrics            *Lyrics            `json:"lyrics,omitempty" xml:"lyrics,omitempty"`
 	LyricsList        *LyricsList        `json:"lyricsList,omitempty" xml:"lyricsList,omitempty"`
 	TranscodeDecision *TranscodeDecision `json:"transcodeDecision,omitempty" xml:"transcodeDecision,omitempty"`
+	User              *UserInfo          `json:"user,omitempty" xml:"user,omitempty"`
+	Users             *Users             `json:"users,omitempty" xml:"users,omitempty"`
 
 	OpenSubsonicExtensions ExtensionList `json:"openSubsonicExtensions,omitempty" xml:"openSubsonicExtensions,omitempty"`
 }
@@ -76,6 +78,32 @@ type License struct {
 type TokenInfo struct {
 	Username string `json:"username" xml:"username,attr"`
 	Admin    bool   `json:"admin,omitempty" xml:"admin,attr,omitempty"`
+}
+
+// UserInfo is the getUser/getUsers payload. Roles mirror what this server
+// actually permits; unused capabilities are false.
+type UserInfo struct {
+	Username            string `json:"username" xml:"username,attr"`
+	Email               string `json:"email,omitempty" xml:"email,attr,omitempty"`
+	ScrobblingEnabled   bool   `json:"scrobblingEnabled" xml:"scrobblingEnabled,attr"`
+	AdminRole           bool   `json:"adminRole" xml:"adminRole,attr"`
+	SettingsRole        bool   `json:"settingsRole" xml:"settingsRole,attr"`
+	DownloadRole        bool   `json:"downloadRole" xml:"downloadRole,attr"`
+	UploadRole          bool   `json:"uploadRole" xml:"uploadRole,attr"`
+	PlaylistRole        bool   `json:"playlistRole" xml:"playlistRole,attr"`
+	CoverArtRole        bool   `json:"coverArtRole" xml:"coverArtRole,attr"`
+	CommentRole         bool   `json:"commentRole" xml:"commentRole,attr"`
+	PodcastRole         bool   `json:"podcastRole" xml:"podcastRole,attr"`
+	ShareRole           bool   `json:"shareRole" xml:"shareRole,attr"`
+	VideoConversionRole bool   `json:"videoConversionRole" xml:"videoConversionRole,attr"`
+	JukeboxRole         bool   `json:"jukeboxRole" xml:"jukeboxRole,attr"`
+	StreamRole          bool   `json:"streamRole" xml:"streamRole,attr"`
+	Folder              []int  `json:"folder,omitempty" xml:"folder,omitempty"`
+}
+
+// Users wraps getUser results for getUsers.
+type Users struct {
+	Users []UserInfo `json:"user" xml:"user"`
 }
 
 // Extension advertises an OpenSubsonic extension.
