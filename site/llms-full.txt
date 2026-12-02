@@ -1,0 +1,212 @@
+# Soncore — self-hosted music server and Navidrome alternative
+
+Source: https://soncore.net/
+Repository: https://github.com/F1ammetta/soncore
+License: AGPL-3.0
+Latest release: https://github.com/F1ammetta/soncore/releases/latest
+
+Soncore is a single-binary, self-hosted OpenSubsonic music server. It analyses
+every track on the machine that serves it — tempo, key, loudness, timbre and a
+semantic audio embedding — then turns what you actually play into mixes,
+similar-track radio and playlists that maintain themselves. It is a
+discovery-first alternative to Navidrome and a self-hosted answer to the
+recommendation layer of Spotify, Tidal or Apple Music, for the library you own.
+
+Works with Symfonium, Feishin and any Subsonic client, and ships with its own
+embedded web app for desktop and phone.
+
+## Facts
+
+- License: AGPL-3.0
+- Runtime: one binary, one SQLite database (with sqlite-vec); no containers
+- Clients: Symfonium (reference), Feishin, Amperfy, Supersonic, any Subsonic or
+  OpenSubsonic client, plus the built-in web app
+- Platforms: Linux amd64 and arm64
+- API: OpenSubsonic 1.16.1, JSON and XML
+- Cost: free
+
+## Three ideas
+
+### Listens back
+Every play, skip, completion and star feeds the model. Skips are a veto, stars
+are a signal, and last night's listening matters more than last season's.
+
+### Understands sound
+CLAP embeddings and hand-crafted DSP features decide what belongs next to what —
+even when the tags are missing, wrong or in another language.
+
+### Explains itself
+Every generated playlist carries a reason, a cover made from its own albums, and
+a refresh schedule you can see.
+
+## Features
+
+- **Sonic similarity.** Nearest tracks, sonic paths and "more like this" from a
+  512-dimensional audio embedding, not from genre tags.
+- **Playlists that keep themselves.** For You clusters, On Repeat, Fresh Finds,
+  Rediscover, genre anchors and semantic presets. Real Subsonic playlists,
+  rewritten in place.
+- **Analysis, not metadata.** BPM, Camelot key, LUFS, energy, brightness and
+  vocal presence for every track — computed locally, bounded so streaming never
+  stutters.
+- **A map of your library.** Two dimensions of the embedding space: zoom, colour
+  by genre, energy or key, and see a track's nearest neighbours as a
+  constellation instead of a list.
+- **Smart mixes you can publish.** Describe a vibe in words, get a harmonically
+  ordered set, save it as a Subsonic playlist with its own refresh cadence.
+- **Lyrics without lock-in.** Embedded tags, `.lrc`, `.srt` and `.vtt` sidecars,
+  then LRCLIB, NetEase and QQ — with a timing nudge when a provider's version
+  drifts.
+- **One process to run.** Go control plane, Rust compute plane, SQLite with
+  sqlite-vec, an embedded Svelte web app. One file to back up.
+- **A real web app, not a stub.** Browse, search, playlists, queue, the acoustic
+  map, lyrics and telemetry — with a desktop and a phone layout — embedded in
+  the binary, no separate frontend to host.
+
+## Why self-host
+
+### A self-hosted alternative to streaming subscriptions
+If your collection already lives on a disk — ripped CDs, Bandcamp releases,
+purchased downloads — Soncore gives you the parts a subscription provides for
+that music: recommendations that react to what you skip, radio from what a track
+sounds like, lyrics, playlists that refresh, and a phone-friendly client. There
+is no monthly fee, no catalogue to license, and nothing to upload. It is not a
+replacement for a catalogue you do not own.
+
+### A Navidrome alternative with a discovery layer
+Navidrome is an excellent, mature Subsonic server; if you want a small server
+and you curate your own playlists, use it. Soncore targets the part after the
+server: local audio analysis, CLAP embeddings, an acoustic map,
+self-maintaining playlists and synced lyrics, all in the same single binary and
+still talking OpenSubsonic to every client you already use.
+
+Self-hosting means owning the files, the database and the recommendations.
+Soncore never asks for an account and never sends listening data anywhere.
+
+## How it works
+
+Two planes, one process:
+
+1. A Subsonic/OpenSubsonic client (or the web app) connects over HTTPS.
+2. The **Go** control plane owns routes, auth, SQLite, scanning and scheduling.
+3. It calls the **Rust** compute plane over cgo for synchronous, panic-contained
+   DSP and ONNX inference: STFT, tempo, key, CLAP.
+4. Features and vectors live in **SQLite + vec0**.
+
+Details:
+
+- Single static binary. No Node at runtime, no message queue.
+- Vectors in sqlite-vec; no separate vector database.
+- Incremental analysis: unchanged files are never re-analysed.
+- Degrades gracefully: embeddings, then acoustic features, then tags.
+
+## Comparison
+
+| | Soncore | Navidrome | Streaming service |
+|---|---|---|---|
+| Your files, your server | yes | yes | no |
+| Cost | free, AGPL-3.0 | free, GPL-3.0 | monthly |
+| Audio analysis (BPM/key/LUFS) | built in | plugins | yes |
+| Semantic similarity (audio + text) | local | no | yes |
+| Acoustic map of the library | yes | no | no |
+| Self-maintaining playlists | explained | no | opaque |
+| Synced lyrics | yes | yes | yes |
+| One process, SQLite | yes | yes | n/a |
+| Works offline / LAN-only | yes | yes | no |
+| Your data leaves the house | never | never | always |
+
+Comparison is about shape, not quality. Navidrome is excellent at being a
+Subsonic server; Soncore adds the discovery layer. A streaming service is the
+right choice for a catalogue you do not own.
+
+## Install
+
+Download a prebuilt Linux binary (amd64 or arm64), or build with Go 1.26+ (Rust
+only for the compute plane), install it, and point a systemd unit at your music
+folder. The server never runs Node.
+
+Requirements: Linux amd64/arm64, `ffmpeg` and `ffprobe`. About 500 MB RSS with
+embeddings.
+
+```sh
+# prebuilt binary (amd64/arm64) from the releases page
+curl -LO https://github.com/F1ammetta/soncore/releases/latest/download/SHA256SUMS.txt
+
+# or build: Go + Rust + ONNX Runtime
+git clone https://github.com/F1ammetta/soncore
+cd soncore
+make build-embed
+
+# optional CLAP weights (Apache-2.0, ~156 MB, pinned)
+make models
+
+sudo install -m755 bin/soncore /usr/local/bin/
+sudo systemctl enable --now soncore
+```
+
+## FAQ
+
+### What is Soncore?
+Soncore is a single-binary, self-hosted OpenSubsonic music server. It analyses
+your own music files — tempo, key, loudness, timbre and a semantic audio
+embedding — and uses that analysis, plus what you actually play, to build
+similar-track radio, an acoustic map of the library and playlists that refresh
+themselves.
+
+### Is Soncore a good alternative to Navidrome?
+Yes, if you want a self-hosted Subsonic server with discovery built in. Both are
+open source, single-binary music servers over SQLite; Navidrome is the mature,
+minimal option, while Soncore adds local audio analysis, sonic similarity, an
+acoustic map, self-maintaining playlists and synced lyrics. If you only need a
+fast Subsonic server and manage playlists yourself, Navidrome is a fine choice.
+
+### Can Soncore replace Spotify, Tidal or Apple Music?
+It replaces the parts of a streaming service that work on music you own:
+recommendations, radio, playlists, lyrics and a mobile client. It does not
+provide a music catalogue or a hosting service, so you need your own library —
+ripped CDs, purchased downloads or Bandcamp releases. If you want a catalogue
+you do not own, a streaming subscription is still the answer.
+
+### Which clients work with Soncore?
+Any Subsonic or OpenSubsonic client: Symfonium is the reference client, and
+Feishin, Amperfy, Supersonic and others work too. Soncore also ships its own
+embedded web app, with a desktop layout and a phone layout, so the browser is a
+first-class client.
+
+### Do I need a GPU, cloud account or external database?
+No. Analysis is CPU-only and bounded — about 1.2 seconds per track on an Intel
+N150 — and everything is stored in a single SQLite file with sqlite-vec. There
+is no external database, message queue, container or account.
+
+### What are the requirements?
+Linux on amd64 or arm64, with `ffmpeg` and `ffprobe` installed. Building from
+source needs Go 1.26+ and, for the compute plane, Rust stable. The optional CLAP
+models add semantic search and prompt mixes; without them analysis and acoustic
+similarity still work.
+
+### Does Soncore work with multiple users?
+Yes. Each account has its own play history, recommendations, playlists and
+Last.fm link. Admins can create, disable and reset accounts from the web app.
+
+### Does Soncore phone home?
+No telemetry. There are three optional outbound features, each switchable:
+missing cover art from Deezer or iTunes, lyrics from LRCLIB, NetEase or QQ, and
+Last.fm scrobbling. Without them the server never leaves your network.
+
+### Which audio formats are supported?
+FLAC, MP3, AAC/M4A, Ogg Vorbis, WAV, AIFF, WavPack and APE are indexed and
+streamed. Analysis covers the formats the Rust decoder handles; Opus files are
+indexed and streamed but not analysed. Streaming defaults to direct play; an
+explicit format request triggers an ffmpeg transcode.
+
+### Is Soncore open source?
+Yes, under AGPL-3.0. Self-host and modify it freely; if you run a modified
+version as a network service, you have to offer its source. The optional CLAP
+model weights are Apache-2.0 data downloaded by `make models` and are not
+bundled.
+
+### How do I install Soncore?
+Download a prebuilt Linux binary (amd64 or arm64) from the releases page, or
+build it with `make build-embed`. Install the binary, point a systemd unit at
+your music folder, and open the web app or connect Symfonium. The repository
+includes a systemd unit and an NGINX example.
