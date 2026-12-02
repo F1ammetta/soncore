@@ -93,6 +93,21 @@ func TestFormPostRejectsOtherContentTypes(t *testing.T) {
 	}
 }
 
+// folderCount is part of the scanStatus payload and clients validate it.
+func TestScanStatusFolderCount(t *testing.T) {
+	e := newTestEnv(t)
+
+	_, body := e.get(t, "/rest/getScanStatus?f=json&"+authQuery())
+	env := decodeEnvelope(t, body)
+	status, ok := env["scanStatus"].(map[string]any)
+	if !ok {
+		t.Fatalf("missing scanStatus: %s", body)
+	}
+	if n, _ := status["folderCount"].(float64); n < 1 {
+		t.Errorf("folderCount = %v, want at least 1", status["folderCount"])
+	}
+}
+
 func TestJukeboxStatus(t *testing.T) {
 	e := newTestEnv(t)
 
