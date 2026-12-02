@@ -143,7 +143,18 @@ func (h *Handler) getPlayQueue(w http.ResponseWriter, r *http.Request, p *auth.P
 		h.fail(w, r, err)
 		return
 	}
-	out := &PlayQueue{Username: p.User.Username, Position: position}
+	changedAt, err := h.DB.PlayQueueChangedAt(r.Context(), p.User.ID)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	out := &PlayQueue{
+		Username:  p.User.Username,
+		ChangedBy: p.User.Username,
+		Changed:   ISO(changedAt),
+		Position:  position,
+		Entries:   make([]Child, 0, len(tracks)),
+	}
 	for _, t := range tracks {
 		out.Entries = append(out.Entries, toChild(t))
 	}

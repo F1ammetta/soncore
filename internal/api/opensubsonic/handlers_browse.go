@@ -20,7 +20,7 @@ func (h *Handler) getArtists(w http.ResponseWriter, r *http.Request, _ *auth.Pri
 	env := NewEnvelope()
 	env.Artists = &Artists{
 		IgnoredArticles: defaultIgnoredArticles,
-		Index:           groupIndexes(artists, defaultIgnoredArticles),
+		Index:           emptyIndexes(groupIndexes(artists, defaultIgnoredArticles)),
 	}
 	Write(w, r, env, h.Cfg.DefaultFormat)
 }
@@ -35,7 +35,9 @@ func (h *Handler) getIndexes(w http.ResponseWriter, r *http.Request, _ *auth.Pri
 	env.Indexes = &Indexes{
 		IgnoredArticles: defaultIgnoredArticles,
 		LastModified:    h.DB.LastModified(r.Context()),
-		Index:           groupIndexes(artists, defaultIgnoredArticles),
+		Index:           emptyIndexes(groupIndexes(artists, defaultIgnoredArticles)),
+		Child:           []Child{},
+		Shortcut:        []Shortcut{},
 	}
 	Write(w, r, env, h.Cfg.DefaultFormat)
 }
@@ -214,7 +216,7 @@ func (h *Handler) albumList(w http.ResponseWriter, r *http.Request, q params, mo
 		h.fail(w, r, err)
 		return
 	}
-	list := &AlbumList{}
+	list := &AlbumList{Albums: make([]AlbumID3, 0, len(albums))}
 	for _, a := range albums {
 		list.Albums = append(list.Albums, toAlbum(a))
 	}
@@ -314,7 +316,11 @@ func (h *Handler) starred(w http.ResponseWriter, r *http.Request, modern bool) {
 		h.fail(w, r, err)
 		return
 	}
-	out := &Starred{}
+	out := &Starred{
+		Artists: make([]ArtistID3, 0, len(artists)),
+		Albums:  make([]AlbumID3, 0, len(albums)),
+		Songs:   make([]Child, 0, len(tracks)),
+	}
 	for _, a := range artists {
 		out.Artists = append(out.Artists, toArtist(a))
 	}
@@ -340,7 +346,7 @@ func (h *Handler) getRandomSongs(w http.ResponseWriter, r *http.Request, _ *auth
 		h.fail(w, r, err)
 		return
 	}
-	out := &Songs{}
+	out := &Songs{Songs: make([]Child, 0, len(tracks))}
 	for _, t := range tracks {
 		out.Songs = append(out.Songs, toChild(t))
 	}
@@ -356,7 +362,7 @@ func (h *Handler) getSongsByGenre(w http.ResponseWriter, r *http.Request, _ *aut
 		h.fail(w, r, err)
 		return
 	}
-	out := &Songs{}
+	out := &Songs{Songs: make([]Child, 0, len(tracks))}
 	for _, t := range tracks {
 		out.Songs = append(out.Songs, toChild(t))
 	}
@@ -376,7 +382,7 @@ func (h *Handler) getTopSongs(w http.ResponseWriter, r *http.Request, _ *auth.Pr
 		h.fail(w, r, err)
 		return
 	}
-	out := &Songs{}
+	out := &Songs{Songs: make([]Child, 0, len(tracks))}
 	for _, t := range tracks {
 		out.Songs = append(out.Songs, toChild(t))
 	}

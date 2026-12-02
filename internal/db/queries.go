@@ -940,6 +940,19 @@ func (d *DB) GetPlayQueue(ctx context.Context, userID string) ([]Track, int, int
 	return tracks, current, position, err
 }
 
+// PlayQueueChangedAt returns when the stored queue last moved. Clients require
+// a `changed` timestamp even for an empty queue, and "now" would make every
+// poll look like a change.
+func (d *DB) PlayQueueChangedAt(ctx context.Context, userID string) (int64, error) {
+	var changed int64
+	err := d.QueryRowContext(ctx,
+		`SELECT changed_at FROM play_queue_meta WHERE user_id = ?`, userID).Scan(&changed)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	return changed, err
+}
+
 // SetNowPlaying upserts the current track for getNowPlaying.
 func (d *DB) SetNowPlaying(ctx context.Context, userID, trackID, client string, positionMS int64) error {
 	_, err := d.ExecContext(ctx, `

@@ -183,9 +183,17 @@ type MusicFolder struct {
 
 // Indexes is the getIndexes payload.
 type Indexes struct {
-	IgnoredArticles string  `json:"ignoredArticles" xml:"ignoredArticles,attr"`
-	LastModified    int64   `json:"lastModified" xml:"lastModified,attr"`
-	Index           []Index `json:"index,omitempty" xml:"index,omitempty"`
+	IgnoredArticles string     `json:"ignoredArticles" xml:"ignoredArticles,attr"`
+	LastModified    int64      `json:"lastModified" xml:"lastModified,attr"`
+	Index           []Index    `json:"index" xml:"index"`
+	Child           []Child    `json:"child" xml:"child"`
+	Shortcut        []Shortcut `json:"shortcut" xml:"shortcut"`
+}
+
+// Shortcut is a getIndexes quick-jump entry; Soncore has no shortcuts.
+type Shortcut struct {
+	ID   string `json:"id" xml:"id,attr"`
+	Name string `json:"name" xml:"name,attr"`
 }
 
 // Index is a letter bucket of artists.
@@ -197,7 +205,41 @@ type Index struct {
 // Artists is the getArtists payload.
 type Artists struct {
 	IgnoredArticles string  `json:"ignoredArticles" xml:"ignoredArticles,attr"`
-	Index           []Index `json:"index,omitempty" xml:"index,omitempty"`
+	Index           []Index `json:"index" xml:"index"`
+}
+
+// SimpleArtist is the id/name pair OpenSubsonic embeds in song and album
+// payloads. Clients use it to show several artists without another request.
+type SimpleArtist struct {
+	ID   string `json:"id" xml:"id,attr"`
+	Name string `json:"name" xml:"name,attr"`
+}
+
+// SimpleArtists marshals as a JSON array and as <artists><artist .../></artists>
+// in XML, which is the shape the OpenSubsonic spec documents.
+type SimpleArtists []SimpleArtist
+
+// MarshalXML wraps the entries in the field's element name.
+func (l SimpleArtists) MarshalXML(enc *xml.Encoder, start xml.StartElement) error {
+	if len(l) == 0 {
+		return nil
+	}
+	if err := enc.EncodeToken(start); err != nil {
+		return err
+	}
+	for _, a := range l {
+		child := xml.StartElement{Name: xml.Name{Local: "artist"}, Attr: []xml.Attr{
+			{Name: xml.Name{Local: "id"}, Value: a.ID},
+			{Name: xml.Name{Local: "name"}, Value: a.Name},
+		}}
+		if err := enc.EncodeToken(child); err != nil {
+			return err
+		}
+		if err := enc.EncodeToken(child.End()); err != nil {
+			return err
+		}
+	}
+	return enc.EncodeToken(start.End())
 }
 
 // ArtistID3 is the modern artist representation.
@@ -213,19 +255,22 @@ type ArtistID3 struct {
 
 // AlbumID3 is the modern album representation.
 type AlbumID3 struct {
-	ID        string `json:"id" xml:"id,attr"`
-	Name      string `json:"name" xml:"name,attr"`
-	Artist    string `json:"artist,omitempty" xml:"artist,attr,omitempty"`
-	ArtistID  string `json:"artistId,omitempty" xml:"artistId,attr,omitempty"`
-	CoverArt  string `json:"coverArt,omitempty" xml:"coverArt,attr,omitempty"`
-	SongCount int    `json:"songCount" xml:"songCount,attr"`
-	Duration  int    `json:"duration" xml:"duration,attr"`
-	PlayCount int64  `json:"playCount,omitempty" xml:"playCount,attr,omitempty"`
-	Created   string `json:"created" xml:"created,attr"`
-	Starred   string `json:"starred,omitempty" xml:"starred,attr,omitempty"`
-	Year      int    `json:"year,omitempty" xml:"year,attr,omitempty"`
-	Genre     string `json:"genre,omitempty" xml:"genre,attr,omitempty"`
-	IsDir     bool   `json:"isDir,omitempty" xml:"isDir,attr,omitempty"`
+	ID        string        `json:"id" xml:"id,attr"`
+	Name      string        `json:"name" xml:"name,attr"`
+	Artist    string        `json:"artist,omitempty" xml:"artist,attr,omitempty"`
+	ArtistID  string        `json:"artistId,omitempty" xml:"artistId,attr,omitempty"`
+	CoverArt  string        `json:"coverArt,omitempty" xml:"coverArt,attr,omitempty"`
+	SongCount int           `json:"songCount" xml:"songCount,attr"`
+	Duration  int           `json:"duration" xml:"duration,attr"`
+	PlayCount int64         `json:"playCount,omitempty" xml:"playCount,attr,omitempty"`
+	Created   string        `json:"created" xml:"created,attr"`
+	Starred   string        `json:"starred,omitempty" xml:"starred,attr,omitempty"`
+	Year      int           `json:"year,omitempty" xml:"year,attr,omitempty"`
+	Genre     string        `json:"genre,omitempty" xml:"genre,attr,omitempty"`
+	IsDir     bool          `json:"isDir,omitempty" xml:"isDir,attr,omitempty"`
+	IsVideo   bool          `json:"isVideo" xml:"isVideo,attr"`
+	Parent    string        `json:"parent,omitempty" xml:"parent,attr,omitempty"`
+	Artists   SimpleArtists `json:"artists,omitempty" xml:"artists,omitempty"`
 }
 
 // AlbumWithSongs adds the track list for getAlbum.
@@ -236,42 +281,46 @@ type AlbumWithSongs struct {
 
 // Child is a song / directory child.
 type Child struct {
-	ID             string      `json:"id" xml:"id,attr"`
-	Parent         string      `json:"parent,omitempty" xml:"parent,attr,omitempty"`
-	IsDir          bool        `json:"isDir" xml:"isDir,attr"`
-	Title          string      `json:"title" xml:"title,attr"`
-	Album          string      `json:"album,omitempty" xml:"album,attr,omitempty"`
-	Artist         string      `json:"artist,omitempty" xml:"artist,attr,omitempty"`
-	Track          int         `json:"track,omitempty" xml:"track,attr,omitempty"`
-	Year           int         `json:"year,omitempty" xml:"year,attr,omitempty"`
-	Genre          string      `json:"genre,omitempty" xml:"genre,attr,omitempty"`
-	CoverArt       string      `json:"coverArt,omitempty" xml:"coverArt,attr,omitempty"`
-	Size           int64       `json:"size,omitempty" xml:"size,attr,omitempty"`
-	ContentType    string      `json:"contentType,omitempty" xml:"contentType,attr,omitempty"`
-	Suffix         string      `json:"suffix,omitempty" xml:"suffix,attr,omitempty"`
-	Duration       int         `json:"duration,omitempty" xml:"duration,attr,omitempty"`
-	BitRate        int         `json:"bitRate,omitempty" xml:"bitRate,attr,omitempty"`
-	Path           string      `json:"path,omitempty" xml:"path,attr,omitempty"`
-	DiscNumber     int         `json:"discNumber,omitempty" xml:"discNumber,attr,omitempty"`
-	Created        string      `json:"created,omitempty" xml:"created,attr,omitempty"`
-	AlbumID        string      `json:"albumId,omitempty" xml:"albumId,attr,omitempty"`
-	ArtistID       string      `json:"artistId,omitempty" xml:"artistId,attr,omitempty"`
-	Type           string      `json:"type,omitempty" xml:"type,attr,omitempty"`
-	Starred        string      `json:"starred,omitempty" xml:"starred,attr,omitempty"`
-	UserRating     int         `json:"userRating,omitempty" xml:"userRating,attr,omitempty"`
-	PlayCount      int64       `json:"playCount,omitempty" xml:"playCount,attr,omitempty"`
-	DiscTitle      string      `json:"discTitle,omitempty" xml:"discTitle,attr,omitempty"`
-	Comment        string      `json:"comment,omitempty" xml:"comment,attr,omitempty"`
-	SortName       string      `json:"sortName,omitempty" xml:"sortName,attr,omitempty"`
-	MediaType      string      `json:"mediaType,omitempty" xml:"mediaType,attr,omitempty"`
-	BPM            int         `json:"bpm,omitempty" xml:"bpm,attr,omitempty"`
-	ChannelCount   int         `json:"channelCount,omitempty" xml:"channelCount,attr,omitempty"`
-	SamplingRate   int         `json:"samplingRate,omitempty" xml:"samplingRate,attr,omitempty"`
-	BitDepth       int         `json:"bitDepth,omitempty" xml:"bitDepth,attr,omitempty"`
-	Mood           string      `json:"mood,omitempty" xml:"mood,attr,omitempty"`
-	ReplayGain     *ReplayGain `json:"replayGain,omitempty" xml:"replayGain,omitempty"`
-	DisplayArtist  string      `json:"displayArtist,omitempty" xml:"displayArtist,attr,omitempty"`
-	ExplicitStatus string      `json:"explicitStatus,omitempty" xml:"explicitStatus,attr,omitempty"`
+	ID             string        `json:"id" xml:"id,attr"`
+	Parent         string        `json:"parent,omitempty" xml:"parent,attr,omitempty"`
+	IsDir          bool          `json:"isDir" xml:"isDir,attr"`
+	Title          string        `json:"title" xml:"title,attr"`
+	Album          string        `json:"album,omitempty" xml:"album,attr,omitempty"`
+	Artist         string        `json:"artist,omitempty" xml:"artist,attr,omitempty"`
+	Track          int           `json:"track,omitempty" xml:"track,attr,omitempty"`
+	Year           int           `json:"year,omitempty" xml:"year,attr,omitempty"`
+	Genre          string        `json:"genre,omitempty" xml:"genre,attr,omitempty"`
+	CoverArt       string        `json:"coverArt,omitempty" xml:"coverArt,attr,omitempty"`
+	Size           int64         `json:"size,omitempty" xml:"size,attr,omitempty"`
+	ContentType    string        `json:"contentType,omitempty" xml:"contentType,attr,omitempty"`
+	Suffix         string        `json:"suffix,omitempty" xml:"suffix,attr,omitempty"`
+	Duration       int           `json:"duration,omitempty" xml:"duration,attr,omitempty"`
+	BitRate        int           `json:"bitRate,omitempty" xml:"bitRate,attr,omitempty"`
+	Path           string        `json:"path,omitempty" xml:"path,attr,omitempty"`
+	DiscNumber     int           `json:"discNumber,omitempty" xml:"discNumber,attr,omitempty"`
+	Created        string        `json:"created,omitempty" xml:"created,attr,omitempty"`
+	AlbumID        string        `json:"albumId,omitempty" xml:"albumId,attr,omitempty"`
+	ArtistID       string        `json:"artistId,omitempty" xml:"artistId,attr,omitempty"`
+	Type           string        `json:"type,omitempty" xml:"type,attr,omitempty"`
+	Starred        string        `json:"starred,omitempty" xml:"starred,attr,omitempty"`
+	UserRating     int           `json:"userRating,omitempty" xml:"userRating,attr,omitempty"`
+	PlayCount      int64         `json:"playCount,omitempty" xml:"playCount,attr,omitempty"`
+	DiscTitle      string        `json:"discTitle,omitempty" xml:"discTitle,attr,omitempty"`
+	Comment        string        `json:"comment,omitempty" xml:"comment,attr,omitempty"`
+	SortName       string        `json:"sortName,omitempty" xml:"sortName,attr,omitempty"`
+	MediaType      string        `json:"mediaType,omitempty" xml:"mediaType,attr,omitempty"`
+	BPM            int           `json:"bpm,omitempty" xml:"bpm,attr,omitempty"`
+	ChannelCount   int           `json:"channelCount,omitempty" xml:"channelCount,attr,omitempty"`
+	SamplingRate   int           `json:"samplingRate,omitempty" xml:"samplingRate,attr,omitempty"`
+	BitDepth       int           `json:"bitDepth,omitempty" xml:"bitDepth,attr,omitempty"`
+	Mood           string        `json:"mood,omitempty" xml:"mood,attr,omitempty"`
+	ReplayGain     *ReplayGain   `json:"replayGain,omitempty" xml:"replayGain,omitempty"`
+	DisplayArtist  string        `json:"displayArtist,omitempty" xml:"displayArtist,attr,omitempty"`
+	ExplicitStatus string        `json:"explicitStatus,omitempty" xml:"explicitStatus,attr,omitempty"`
+	Artists        SimpleArtists `json:"artists,omitempty" xml:"artists,omitempty"`
+	AlbumArtists   SimpleArtists `json:"albumArtists,omitempty" xml:"albumArtists,omitempty"`
+	// IsVideo is part of the spec's song payload; the scanner indexes audio.
+	IsVideo bool `json:"isVideo" xml:"isVideo,attr"`
 }
 
 // ReplayGain carries track gain/peak values.
@@ -307,7 +356,7 @@ type Genre struct {
 
 // AlbumList wraps getAlbumList / getAlbumList2.
 type AlbumList struct {
-	Albums []AlbumID3 `json:"album,omitempty" xml:"album,omitempty"`
+	Albums []AlbumID3 `json:"album" xml:"album"`
 }
 
 // SearchResult wraps search2 / search3.
@@ -319,14 +368,14 @@ type SearchResult struct {
 
 // Starred wraps getStarred / getStarred2.
 type Starred struct {
-	Artists []ArtistID3 `json:"artist,omitempty" xml:"artist,omitempty"`
-	Albums  []AlbumID3  `json:"album,omitempty" xml:"album,omitempty"`
-	Songs   []Child     `json:"song,omitempty" xml:"song,omitempty"`
+	Artists []ArtistID3 `json:"artist" xml:"artist"`
+	Albums  []AlbumID3  `json:"album" xml:"album"`
+	Songs   []Child     `json:"song" xml:"song"`
 }
 
 // Songs is a flat song list.
 type Songs struct {
-	Songs []Child `json:"song,omitempty" xml:"song,omitempty"`
+	Songs []Child `json:"song" xml:"song"`
 }
 
 // SonicMatch is one entry of the OpenSubsonic sonicSimilarity extension:
@@ -338,11 +387,12 @@ type SonicMatch struct {
 
 // ScanStatus is the getScanStatus payload.
 type ScanStatus struct {
-	Scanning bool   `json:"scanning" xml:"scanning,attr"`
-	Count    int64  `json:"count" xml:"count,attr"`
-	LastScan string `json:"lastScan,omitempty" xml:"lastScan,attr,omitempty"`
-	Current  string `json:"currentScan,omitempty" xml:"currentScan,attr,omitempty"`
-	Error    string `json:"error,omitempty" xml:"error,attr,omitempty"`
+	FolderCount int    `json:"folderCount" xml:"folderCount,attr"`
+	Scanning    bool   `json:"scanning" xml:"scanning,attr"`
+	Count       int64  `json:"count" xml:"count,attr"`
+	LastScan    string `json:"lastScan,omitempty" xml:"lastScan,attr,omitempty"`
+	Current     string `json:"currentScan,omitempty" xml:"currentScan,attr,omitempty"`
+	Error       string `json:"error,omitempty" xml:"error,attr,omitempty"`
 }
 
 // NowPlaying wraps getNowPlaying.
@@ -360,11 +410,12 @@ type NowPlayingEntry struct {
 
 // PlayQueue is the getPlayQueue payload.
 type PlayQueue struct {
-	Current  string  `json:"current,omitempty" xml:"current,attr,omitempty"`
-	Position int64   `json:"position,omitempty" xml:"position,attr,omitempty"`
-	Username string  `json:"username,omitempty" xml:"username,attr,omitempty"`
-	Changed  string  `json:"changed,omitempty" xml:"changed,attr,omitempty"`
-	Entries  []Child `json:"entry,omitempty" xml:"entry,omitempty"`
+	Current   string  `json:"current,omitempty" xml:"current,attr,omitempty"`
+	Position  int64   `json:"position,omitempty" xml:"position,attr,omitempty"`
+	Username  string  `json:"username" xml:"username,attr"`
+	Changed   string  `json:"changed" xml:"changed,attr"`
+	ChangedBy string  `json:"changedBy" xml:"changedBy,attr"`
+	Entries   []Child `json:"entry" xml:"entry"`
 }
 
 // Playlists wraps getPlaylists.

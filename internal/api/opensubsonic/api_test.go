@@ -284,11 +284,17 @@ func TestBrowseAndStream(t *testing.T) {
 		t.Fatalf("bitRate should be kbps, got %v", song["bitRate"])
 	}
 
-	// XML must not emit empty convenience wrappers around optional arrays.
+	// XML must not emit empty convenience wrappers around optional arrays, but
+	// a populated wrapper is part of the OpenSubsonic song payload.
 	_, xbody := e.get(t, "/rest/getAlbum?f=xml&id=album-1&"+authQuery())
 	xs := string(xbody)
-	if strings.Contains(xs, "<genres") || strings.Contains(xs, "<artists") || strings.Contains(xs, "<albumArtists") {
-		t.Fatalf("empty XML wrapper leaked: %s", xs)
+	for _, empty := range []string{"<genres></genres>", "<artists></artists>", "<albumArtists></albumArtists>"} {
+		if strings.Contains(xs, empty) {
+			t.Fatalf("empty XML wrapper leaked (%s): %s", empty, xs)
+		}
+	}
+	if !strings.Contains(xs, "<artists>") {
+		t.Fatalf("song payload lost its artists element: %s", xs)
 	}
 
 	// Range stream: bytes 10-19

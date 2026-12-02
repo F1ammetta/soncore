@@ -18,7 +18,7 @@ func (h *Handler) getPlaylists(w http.ResponseWriter, r *http.Request, p *auth.P
 		h.fail(w, r, err)
 		return
 	}
-	out := &Playlists{}
+	out := &Playlists{Playlists: make([]Playlist, 0, len(lists))}
 	for _, pl := range lists {
 		out.Playlists = append(out.Playlists, playlistPayload(pl))
 	}
