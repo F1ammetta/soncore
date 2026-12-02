@@ -53,6 +53,9 @@ apex over HTTPS.
 - Screenshots: the three images under `site/assets/screens/` are lazy-loaded
   proof of the real UI. Keep them at 1280×800 JPEG, and keep the total under
   ~300 KB; the hero mock remains CSS.
+- Cache-bust changed files (`?v=N` on styles, screenshots and the OG card).
+  Cloudflare caches CSS for 4 hours and `/assets/` for a year, even when the
+  origin says no-cache, so a new query string is the deploy-safe key.
 
 ## Validating a deploy
 
