@@ -590,6 +590,18 @@ profile sending `u=test&p=test`, not from the account being tested.
 
 ---
 
+## Releasing
+
+```bash
+make release VERSION=0.1.0
+```
+
+This requires a clean `main` that matches `origin/main`; it tags `v0.1.0` and
+pushes the tag. The Release workflow then builds DSP+embeddings binaries on
+native amd64 and arm64 runners, packages each with the licence and third-party
+notices, generates `SHA256SUMS.txt`, and publishes the GitHub release. Tags are
+protected against update/deletion by a repository ruleset.
+
 ## How to work on the project
 
 ### Build and test
@@ -673,3 +685,32 @@ Work that is designed but deliberately not scheduled lives in
 kernel, so `ryujin` finds `류진` and `zhou jielun` finds `周杰倫` without any
 client change. It is queued after M3 because it touches the same schema and
 ranking surface that embeddings will change.
+
+---
+
+## Verification on the reference library
+
+Measured on an Intel N150 against `/srv/music` (1,931 audio files) and a
+four-track subset for analysis/lyrics:
+
+| Scenario | Result |
+|---|---|
+| Initial scan — 1,931 files | **41.1 s**, 990 albums, 767 artists, 88 genres, 0 failures |
+| Unchanged rescan | **56 ms** |
+| Range request `bytes=1000-1999` | `206`, exactly 1,000 bytes |
+| Cover extraction + 400 px resize | ~107 ms first hit, ~1 ms cached, immutable `ETag` |
+| FLAC → MP3 128k | **3,120,849 bytes / 128.2 kbps** (194.8 s track) |
+| Analysis, 5:52 FLAC @44.1 kHz | **1.05 s** (~335× realtime) |
+| Analysis, 4:57 FLAC @96 kHz | **1.46 s** (~203× realtime) |
+| Analysis, 3:27 MP3 | **0.57 s**, 128.2 BPM |
+| LUFS across three masters | −14.1 / −10.8 / −6.6 |
+| Lyrics, embedded plain text | untimed lines (`synced:false`) |
+| Lyrics, LRCLIB | synced, persisted, then served from cache |
+| Lyrics, miss | negative row; no provider call inside the 14-day TTL |
+| `.opus` track | `unsupported:opus`, not retried |
+| Similarity, 20-track library | same-album neighbours rank first |
+| `findSonicPath` | multi-hop path with per-hop scores |
+| CLAP embedding, 3-window average | **1.2 s/track**, unit-length, bit-identical on repeat |
+| CLAP separation (same album vs cross-genre) | **0.953 vs 0.844** |
+| Mel pipeline vs reference | max **0.01 dB**, correlation **1.000000** |
+| CJK search (`류진`), index buckets | matches; non-Latin artists bucket to `#` |
