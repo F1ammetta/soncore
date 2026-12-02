@@ -29,6 +29,20 @@ func Handler() (http.Handler, error) {
 	files := http.FileServer(http.FS(sub))
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The binary is often the only web server in front of the SPA; set the
+		// browser-hardening headers here rather than relying on a proxy.
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+		// Cloudflare injects its Web Analytics beacon into proxied HTML; allow
+		// that one origin so the operator keeps their analytics without console
+		// errors, and nothing else.
+		w.Header().Set("Content-Security-Policy",
+			"default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; "+
+				"style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "+
+				"media-src 'self' blob:; connect-src 'self' https://cloudflareinsights.com; "+
+				"frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
+
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			http.NotFound(w, r)
 			return

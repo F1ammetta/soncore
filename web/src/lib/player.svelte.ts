@@ -1,16 +1,26 @@
-import { api, coverUrl, reportPlayback, scrobble, streamUrl, type Track } from './api'
+import {
+  coverUrl,
+  reportPlayback,
+  scrobble,
+  streamUrl,
+  subsonic,
+  type Track,
+} from './api'
 import { applyAmbient } from './ambient'
+import { indexAfterRemove, moveItem, nextIndex, removeItem, trackedIndex } from './queue'
+import { toast } from './toast.svelte'
 
 export type RepeatMode = 'off' | 'all' | 'one'
 export type Quality = 'direct' | 'opus160' | 'opus96'
 
 const STORAGE_KEY = 'soncore.player'
+const QUEUE_KEY = 'soncore.queue'
 
 /**
  * The single audio owner for the app.
  *
- * <audio> is created lazily in the browser; `<audio>` is the only thing that
- * produces sound, and this class is the only thing that touches it.
+ * One <audio> element, one place that scrobbles and reports playback, one
+ * place that owns the queue. Everything else reads this object.
  */
 class Player {
   queue = $state<Track[]>([])
@@ -25,15 +35,21 @@ class Player {
   repeat = $state<RepeatMode>('off')
   quality = $state<Quality>('direct')
   queueOpen = $state(false)
+  restoring = $state(false)
   error = $state<string | null>(null)
 
   current = $derived(this.index >= 0 ? (this.queue[this.index] ?? null) : null)
+  progress = $derived(this.duration > 0 ? Math.min(1, this.position / this.duration) : 0)
+  hasNext = $derived(this.index >= 0 && (this.index < this.queue.length - 1 || this.repeat !== 'off'))
 
   private el: HTMLAudioElement | null = null
   private loadToken = 0
-  // The play that has already been reported as stopped, so one play is not
-  // counted twice (ended + next + load all want to report it).
+  /** The play already reported as stopped, so one listen is not counted twice. */
   private finishedToken = -1
+  private retried = false
+  private queueSaveTimer: ReturnType<typeof setTimeout> | null = null
+
+  // ---------------------------------------------------------------- plumbing
 
   private ensure(): HTMLAudioElement {
     if (this.el) return this.el
@@ -49,21 +65,19 @@ class Player {
       this.duration = Number.isFinite(el.duration) ? el.duration : 0
     })
     el.addEventListener('progress', () => this.refreshBuffered())
-    el.addEventListener('play', () => (this.playing = true))
+    el.addEventListener('play', () => {
+      this.playing = true
+    })
     el.addEventListener('pause', () => {
       this.playing = false
-      // A pause keeps the play open; only the position is reported.
+      // A pause keeps the listen open; only the position is reported.
       const track = this.current
       if (track && !el.ended) {
         void reportPlayback(track.id, el.currentTime * 1000, 'paused').catch(() => {})
       }
     })
     el.addEventListener('ended', () => this.onEnded())
-    el.addEventListener('error', () => {
-      if (!el.src) return
-      this.error = 'Could not play this track'
-      this.playing = false
-    })
+    el.addEventListener('error', () => this.onAudioError())
 
     this.el = el
     this.installMediaSession()
@@ -81,10 +95,28 @@ class Player {
     this.buffered = end
   }
 
+  private onAudioError(): void {
+    const el = this.el
+    if (!el?.src) return
+    const at = el.currentTime
+    if (!this.retried) {
+      // One silent retry covers a dropped TLS connection or a rotated stream.
+      this.retried = true
+      this.load(at, { autoplay: this.playing || !el.paused })
+      return
+    }
+    this.error = 'Could not play this track'
+    this.playing = false
+    const title = this.current?.title
+    toast.error(title ? `Could not play “${title}”` : 'Could not play this track')
+    if (this.queue.length > 1) setTimeout(() => this.next(), 1200)
+  }
+
   // ---------------------------------------------------------------- transport
 
   playTrack(track: Track, queue?: Track[]): void {
     this.finishPlayback()
+    this.retried = false
     if (queue && queue.length > 0) {
       const i = queue.findIndex((t) => t.id === track.id)
       this.queue = queue
@@ -93,22 +125,98 @@ class Player {
       this.queue = [track]
       this.index = 0
     }
-    this.load()
+    this.load(0, { autoplay: true })
   }
 
   setQueue(tracks: Track[], start = 0): void {
     if (tracks.length === 0) return
     this.finishPlayback()
+    this.retried = false
     this.queue = tracks
     this.index = Math.min(Math.max(0, start), tracks.length - 1)
-    this.load()
+    this.load(0, { autoplay: true })
+  }
+
+  /** Play next: insert directly after the current track. */
+  playNext(track: Track): void {
+    if (!this.current) {
+      this.playTrack(track)
+      return
+    }
+    const queue = [...this.queue]
+    queue.splice(this.index + 1, 0, track)
+    this.queue = queue
+    this.persistQueue()
+    toast.success(`“${track.title}” plays next`)
+  }
+
+  /** Add to the end of the queue without interrupting playback. */
+  enqueue(track: Track): void {
+    if (!this.current) {
+      this.playTrack(track)
+      return
+    }
+    this.queue = [...this.queue, track]
+    this.persistQueue()
+    toast.success(`“${track.title}” added to the queue`)
+  }
+
+  enqueueMany(tracks: Track[]): void {
+    if (tracks.length === 0) return
+    if (!this.current) {
+      this.setQueue(tracks, 0)
+      return
+    }
+    this.queue = [...this.queue, ...tracks]
+    this.persistQueue()
+    toast.success(`${tracks.length} tracks added to the queue`)
+  }
+
+  removeAt(index: number): void {
+    if (index < 0 || index >= this.queue.length) return
+    const next = removeItem(this.queue, index)
+    if (next.length === 0) {
+      this.clearQueue()
+      return
+    }
+    const wasCurrent = index === this.index
+    this.queue = next
+    this.index = indexAfterRemove(this.index, index, next.length)
+    if (wasCurrent) {
+      this.load(0, { autoplay: this.playing })
+      return
+    }
+    this.persistQueue()
+  }
+
+  move(from: number, to: number): void {
+    this.queue = moveItem(this.queue, from, to)
+    this.index = trackedIndex(this.index, from, to)
+    this.persistQueue()
+  }
+
+  clearQueue(): void {
+    this.finishPlayback()
+    const el = this.el
+    if (el) {
+      el.pause()
+      el.removeAttribute('src')
+      el.load()
+    }
+    this.queue = []
+    this.index = -1
+    this.playing = false
+    this.position = 0
+    this.duration = 0
+    this.buffered = 0
+    this.persistQueue()
   }
 
   toggle(): void {
     const el = this.ensure()
     if (!this.current) return
     if (!el.src) {
-      this.load()
+      this.load(0, { autoplay: true })
       return
     }
     if (el.paused) void el.play().catch(() => {})
@@ -123,39 +231,41 @@ class Player {
       void this.el?.play().catch(() => {})
       return
     }
-    let next = this.index + 1
-    if (this.shuffle && this.queue.length > 1) {
-      do {
-        next = Math.floor(Math.random() * this.queue.length)
-      } while (next === this.index)
-    }
-    if (next >= this.queue.length) {
-      if (this.repeat === 'off' && fromEnded) {
-        this.playing = false
-        return
-      }
-      next = 0
+    const next = nextIndex(this.index, this.queue.length, {
+      shuffle: this.shuffle,
+      repeat: this.repeat,
+      fromEnded,
+    })
+    if (next < 0) {
+      this.playing = false
+      return
     }
     this.index = next
-    this.load()
+    this.load(0, { autoplay: true })
   }
 
   jumpTo(index: number): void {
     if (index < 0 || index >= this.queue.length) return
     this.finishPlayback()
     this.index = index
-    this.load()
+    this.load(0, { autoplay: true })
   }
 
   prev(): void {
     if (this.queue.length === 0) return
+    // Restarting a track is a new listen: close the current one, then let the
+    // restarted play open a fresh event instead of being swallowed by
+    // finishedToken.
     this.finishPlayback()
     if ((this.el?.currentTime ?? 0) > 3) {
+      this.finishedToken = -1
       this.seek(0)
+      void this.el?.play().catch(() => {})
+      void scrobble(this.current!.id, false).catch(() => {})
       return
     }
     this.index = (this.index - 1 + this.queue.length) % this.queue.length
-    this.load()
+    this.load(0, { autoplay: true })
   }
 
   seek(seconds: number): void {
@@ -163,6 +273,13 @@ class Player {
     if (!Number.isFinite(el.duration) || el.duration <= 0) return
     el.currentTime = Math.max(0, Math.min(el.duration - 0.25, seconds))
     this.position = el.currentTime
+    if ('mediaSession' in navigator && navigator.mediaSession.setPositionState) {
+      navigator.mediaSession.setPositionState({
+        duration: el.duration,
+        position: el.currentTime,
+        playbackRate: 1,
+      })
+    }
   }
 
   setVolume(v: number): void {
@@ -181,11 +298,10 @@ class Player {
   setQuality(q: Quality): void {
     if (this.quality === q) return
     this.quality = q
-    // Reload at the same position; changing quality mid-track otherwise keeps
-    // the old stream.
+    // Reload at the same position, keeping the paused/playing state: changing
+    // quality must never start audio that was paused.
     if (this.current && this.el?.src) {
-      const at = this.el.currentTime
-      this.load(at)
+      this.load(this.el.currentTime, { autoplay: !this.el.paused })
     }
     this.persist()
   }
@@ -202,7 +318,7 @@ class Player {
 
   // ----------------------------------------------------------------- loading
 
-  private load(startAt = 0): void {
+  private load(startAt = 0, opts: { autoplay?: boolean } = {}): void {
     const track = this.current
     const el = this.ensure()
     if (!track) return
@@ -225,14 +341,17 @@ class Player {
         { once: true },
       )
     }
-    void el.play().catch(() => {})
+    if (opts.autoplay !== false) {
+      void el.play().catch(() => {})
+    }
 
     this.updateMediaSession(track)
     void applyAmbient(coverUrl(track.albumId, 160))
     this.persist()
+    this.persistQueue()
 
     // Start-of-play scrobble (submission=false), once per track load.
-    void scrobble(track.id, false).catch(() => {})
+    if (opts.autoplay !== false) void scrobble(track.id, false).catch(() => {})
   }
 
   private onEnded(): void {
@@ -241,9 +360,8 @@ class Player {
   }
 
   /**
-   * Reports the current play as stopped, with its real position. This is the
-   * canonical history event: completion ratio and skip detection come from
-   * `positionMs`, not from a bare scrobble.
+   * Reports the current listen as stopped with its real position, which is
+   * what makes completion and skip detection meaningful.
    */
   private finishPlayback(complete = false): void {
     const track = this.current
@@ -265,6 +383,8 @@ class Player {
     ms.setActionHandler('pause', () => this.toggle())
     ms.setActionHandler('previoustrack', () => this.prev())
     ms.setActionHandler('nexttrack', () => this.next())
+    ms.setActionHandler('seekbackward', (d) => this.seek(this.position - (d.seekOffset ?? 10)))
+    ms.setActionHandler('seekforward', (d) => this.seek(this.position + (d.seekOffset ?? 10)))
     ms.setActionHandler('seekto', (d) => {
       if (d.seekTime != null) this.seek(d.seekTime)
     })
@@ -300,24 +420,115 @@ class Player {
     }
   }
 
+  /** Queue ids are kept locally for instant restore and on the server for clients. */
+  private persistQueue(): void {
+    if (typeof window === 'undefined') return
+    try {
+      const ids = this.queue.map((t) => t.id)
+      const current = this.current?.id
+      localStorage.setItem(QUEUE_KEY, JSON.stringify({ ids, index: this.index }))
+      if (this.queueSaveTimer) clearTimeout(this.queueSaveTimer)
+      this.queueSaveTimer = setTimeout(() => {
+        void subsonic.saveQueue(ids, current, this.position * 1000).catch(() => {})
+      }, 1200)
+    } catch {
+      /* ignore */
+    }
+  }
+
   restore(): void {
     try {
       const raw = localStorage.getItem(STORAGE_KEY)
-      if (!raw) return
-      const s = JSON.parse(raw) as Partial<{
-        volume: number
-        muted: boolean
-        quality: Quality
-        shuffle: boolean
-        repeat: RepeatMode
-      }>
-      if (typeof s.volume === 'number') this.volume = s.volume
-      if (typeof s.muted === 'boolean') this.muted = s.muted
-      if (s.quality === 'direct' || s.quality === 'opus160' || s.quality === 'opus96') {
-        this.quality = s.quality
+      if (raw) {
+        const s = JSON.parse(raw) as Partial<{
+          volume: number
+          muted: boolean
+          quality: Quality
+          shuffle: boolean
+          repeat: RepeatMode
+        }>
+        if (typeof s.volume === 'number') this.volume = s.volume
+        if (typeof s.muted === 'boolean') this.muted = s.muted
+        if (s.quality === 'direct' || s.quality === 'opus160' || s.quality === 'opus96') {
+          this.quality = s.quality
+        }
+        if (typeof s.shuffle === 'boolean') this.shuffle = s.shuffle
+        if (s.repeat === 'off' || s.repeat === 'all' || s.repeat === 'one') this.repeat = s.repeat
       }
-      if (typeof s.shuffle === 'boolean') this.shuffle = s.shuffle
-      if (s.repeat === 'off' || s.repeat === 'all' || s.repeat === 'one') this.repeat = s.repeat
+    } catch {
+      /* ignore */
+    }
+    void this.restoreQueue()
+  }
+
+  /**
+   * Restore the queue from the server (falling back to the local id list), and
+   * resolve the ids into tracks. Nothing plays automatically.
+   */
+  private async restoreQueue(): Promise<void> {
+    let ids: string[] = []
+    let index = 0
+    try {
+      const server = await subsonic.getQueue()
+      if (server.ids.length > 0) {
+        ids = server.ids
+        index = Math.max(0, server.ids.indexOf(server.current ?? ''))
+      }
+    } catch {
+      /* offline */
+    }
+    if (ids.length === 0) {
+      try {
+        const local = JSON.parse(localStorage.getItem(QUEUE_KEY) ?? 'null') as
+          | { ids?: string[]; index?: number }
+          | null
+        if (local?.ids?.length) {
+          ids = local.ids
+          index = local.index ?? 0
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+    if (ids.length === 0) return
+
+    this.restoring = true
+    try {
+      const resolved = await Promise.allSettled(ids.slice(0, 200).map((id) => subsonic.song(id)))
+      const tracks = resolved
+        .filter((r): r is PromiseFulfilledResult<Track> => r.status === 'fulfilled')
+        .map((r) => r.value)
+      if (tracks.length === 0) return
+      this.queue = tracks
+      this.index = Math.min(index, tracks.length - 1)
+      const at = this.queue[this.index]
+      if (!at) return
+      this.duration = at.durationMs / 1000
+      this.updateMediaSession(at)
+      void applyAmbient(coverUrl(at.albumId, 160))
+    } finally {
+      this.restoring = false
+    }
+  }
+
+  /** Used after signing out: no audio, no stale queue in memory. */
+  reset(): void {
+    const el = this.el
+    if (el) {
+      el.pause()
+      el.removeAttribute('src')
+      el.load()
+    }
+    this.queue = []
+    this.index = -1
+    this.playing = false
+    this.position = 0
+    this.duration = 0
+    this.buffered = 0
+    this.queueOpen = false
+    this.error = null
+    try {
+      localStorage.removeItem(QUEUE_KEY)
     } catch {
       /* ignore */
     }
