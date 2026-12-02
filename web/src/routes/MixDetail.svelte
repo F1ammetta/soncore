@@ -31,6 +31,10 @@
   let bpmMin = $state<number | null>(null)
   let bpmMax = $state<number | null>(null)
   let refreshInterval = $state(0)
+  let seedIds = $state<string[]>([])
+  let includeIds = $state<string[]>([])
+  let seedQuery = $state('')
+  let includeQuery = $state('')
 
   onMount(() => {
     void load(id)
@@ -57,6 +61,8 @@
       bpmMin = res.mix.bpmMin ?? null
       bpmMax = res.mix.bpmMax ?? null
       refreshInterval = res.mix.refreshIntervalMins
+      seedIds = [...res.mix.seedArtistIds]
+      includeIds = [...res.mix.includeArtistIds]
       dirty = false
       setPageTitle(res.mix.name || 'Mix')
     } catch (err) {
@@ -80,6 +86,8 @@
         // Always send the prompt: it is what makes a prompt mix regenerate the
         // same way, and the field is visible in this editor.
         promptText,
+        seedArtistIds: seedIds,
+        includeArtistIds: includeIds,
         diversityFactor: diversity,
         refreshIntervalMins: refreshInterval,
         energyMin: energyMin ?? undefined,
@@ -171,6 +179,33 @@
       .map((sid) => artists.find((a) => a.id === sid)?.name)
       .filter(Boolean) as string[],
   )
+
+  function suggestions(query: string, selected: string[]) {
+    const term = query.trim().toLowerCase()
+    return artists
+      .filter((a) => !selected.includes(a.id))
+      .filter((a) => (term ? a.name.toLowerCase().includes(term) : false))
+      .slice(0, 8)
+  }
+
+  function addArtist(which: 'seed' | 'include', id: string) {
+    if (which === 'seed') {
+      if (!seedIds.includes(id)) seedIds = [...seedIds, id]
+      seedQuery = ''
+    } else {
+      if (!includeIds.includes(id)) includeIds = [...includeIds, id]
+      includeQuery = ''
+    }
+    markDirty()
+  }
+
+  function removeArtist(which: 'seed' | 'include', id: string) {
+    if (which === 'seed') seedIds = seedIds.filter((v) => v !== id)
+    else includeIds = includeIds.filter((v) => v !== id)
+    markDirty()
+  }
+
+  const artistName = (id: string) => artists.find((a) => a.id === id)?.name ?? id
 
   function num(e: Event): number | null {
     const raw = (e.currentTarget as HTMLInputElement).value
@@ -360,11 +395,77 @@
         </select>
       </label>
 
-      {#if seedNames.length > 0}
-        <p class="text-[11px] text-ink-dim sm:col-span-2">
-          Seed artists: {seedNames.join(', ')}
-        </p>
-      {/if}
+      <div class="sm:col-span-2">
+        <span class="mb-1 block text-xs text-ink-dim">Seed artists</span>
+        <div class="flex flex-wrap gap-1.5">
+          {#each seedIds as id (id)}
+            <span class="inline-flex items-center gap-1 rounded-full bg-accent/10 px-2 py-0.5 text-[11px] text-accent">
+              {artistName(id)}
+              <button
+                type="button"
+                onclick={() => removeArtist('seed', id)}
+                class="rounded p-0.5 hover:bg-accent/20"
+                aria-label="Remove seed artist {artistName(id)}"
+              >✕</button>
+            </span>
+          {/each}
+        </div>
+        <input
+          bind:value={seedQuery}
+          placeholder="Add a seed artist…"
+          class="mt-1.5 w-full rounded-lg border border-line bg-surface-0 px-2 py-1.5 text-sm text-ink placeholder:text-ink-faint focus:border-accent/60 focus:outline-none"
+        />
+        {#if seedQuery.trim()}
+          <div class="mt-1 flex flex-wrap gap-1">
+            {#each suggestions(seedQuery, seedIds) as artist (artist.id)}
+              <button
+                type="button"
+                onclick={() => addArtist('seed', artist.id)}
+                class="rounded border border-line px-2 py-0.5 text-[11px] text-ink-dim hover:border-accent/40 hover:text-accent"
+              >{artist.name}</button>
+            {:else}
+              <span class="text-[11px] text-ink-dim">No artist matches.</span>
+            {/each}
+          </div>
+        {/if}
+        <p class="mt-1 text-[11px] text-ink-dim">Seeds anchor the mix when it has no prompt.</p>
+      </div>
+
+      <div class="sm:col-span-2">
+        <span class="mb-1 block text-xs text-ink-dim">Only these artists (optional)</span>
+        <div class="flex flex-wrap gap-1.5">
+          {#each includeIds as id (id)}
+            <span class="inline-flex items-center gap-1 rounded-full border border-line px-2 py-0.5 text-[11px] text-ink-dim">
+              {artistName(id)}
+              <button
+                type="button"
+                onclick={() => removeArtist('include', id)}
+                class="rounded p-0.5 hover:bg-surface-2"
+                aria-label="Remove {artistName(id)} from the allow-list"
+              >✕</button>
+            </span>
+          {/each}
+        </div>
+        <input
+          bind:value={includeQuery}
+          placeholder="Restrict the pool to an artist…"
+          class="mt-1.5 w-full rounded-lg border border-line bg-surface-0 px-2 py-1.5 text-sm text-ink placeholder:text-ink-faint focus:border-accent/60 focus:outline-none"
+        />
+        {#if includeQuery.trim()}
+          <div class="mt-1 flex flex-wrap gap-1">
+            {#each suggestions(includeQuery, includeIds) as artist (artist.id)}
+              <button
+                type="button"
+                onclick={() => addArtist('include', artist.id)}
+                class="rounded border border-line px-2 py-0.5 text-[11px] text-ink-dim hover:border-accent/40 hover:text-accent"
+              >{artist.name}</button>
+            {:else}
+              <span class="text-[11px] text-ink-dim">No artist matches.</span>
+            {/each}
+          </div>
+        {/if}
+        <p class="mt-1 text-[11px] text-ink-dim">Limits generation to these artists and the seeds.</p>
+      </div>
     </section>
 
     <TrackList tracks={steps.map((s) => s.track)} {steps} empty="This mix produced no tracks." />
