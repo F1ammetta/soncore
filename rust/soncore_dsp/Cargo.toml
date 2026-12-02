@@ -33,7 +33,7 @@ tokenizers = { version = "0.23", default-features = false, features = [
 ], optional = true }
 
 [build-dependencies]
-cbindgen = "0.27"
+cbindgen = "0.29"
 
 [profile.release]
 opt-level = 3
