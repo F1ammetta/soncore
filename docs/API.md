@@ -11,18 +11,28 @@ and Web UI session JWTs.
   `getOpenSubsonicExtensions`, `getMusicFolders`, `getScanStatus`, `startScan`
 * **Browsing** — `getIndexes`, `getMusicDirectory`, `getArtists`, `getArtist`,
   `getAlbum`, `getSong`, `getGenres`, `getAlbumList`, `getAlbumList2`,
-  `search2`, `search3`
-* **Media** — `stream`, `download`, `getCoverArt`, `getTranscodeDecision`,
-  `getTranscodeStream`
+  `getArtistInfo`, `getArtistInfo2`, `getAlbumInfo`, `getAlbumInfo2`,
+  `search`, `search2`, `search3`
+
+  The info methods return biographies and album notes from Last.fm when
+  `SONCORE_LASTFM_API_KEY` is set (cached for a day, 4 s budget). Similar
+  artists are resolved to local library entries so clients can navigate them.
+  Without a key they still answer with a valid, empty payload.
+* **Media** — `stream`, `download`, `getCoverArt`, `getAvatar`,
+  `getTranscodeDecision`, `getTranscodeStream`
 * **Annotations / telemetry** — `star`, `unstar`, `setRating`, `scrobble`,
   `reportPlayback`, `getStarred`, `getStarred2`, `getRandomSongs`,
   `getSongsByGenre`, `getTopSongs`, `getNowPlaying`, `getPlayQueue`,
-  `savePlayQueue`, `getPlayQueueByIndex`, `savePlayQueueByIndex`
+  `savePlayQueue`, `getPlayQueueByIndex`, `savePlayQueueByIndex`, `getBookmarks`
 * **Playlists** — `getPlaylists`, `getPlaylist`, `createPlaylist`,
   `updatePlaylist`, `deletePlaylist`
 * **Similarity** — `getSimilarSongs`, `getSimilarSongs2`, plus the
   `sonicSimilarity` extension: `getSonicSimilarTracks`, `findSonicPath`
 * **Lyrics** — `getLyrics`, `getLyricsBySongId`
+
+`getBookmarks` answers with an empty list (playback positions are not stored
+yet), which is what clients expect when a user has none. `getAvatar` serves the
+application icon: accounts have no per-user images.
 
 Plus `GET /healthz`.
 

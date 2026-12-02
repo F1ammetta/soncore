@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -39,6 +40,11 @@ type Handler struct {
 	Scrobbler *scrobble.Service
 
 	routes map[string]endpoint
+
+	// Last.fm enrichment for getArtistInfo2/getAlbumInfo2. Guarded by infoMu;
+	// the maps are created on first use so a zero Handler still works.
+	infoMu    sync.Mutex
+	infoCache map[string]infoEntry
 }
 
 type endpoint func(w http.ResponseWriter, r *http.Request, p *auth.Principal, q params)
@@ -71,15 +77,21 @@ func New(database *db.DB, cfg *config.Config, authenticator *auth.Authenticator,
 		"getArtist":         h.getArtist,
 		"getAlbum":          h.getAlbum,
 		"getSong":           h.getSong,
+		"getArtistInfo":     h.getArtistInfo,
+		"getArtistInfo2":    h.getArtistInfo2,
+		"getAlbumInfo":      h.getAlbumInfo,
+		"getAlbumInfo2":     h.getAlbumInfo2,
 		"getGenres":         h.getGenres,
 		"getAlbumList":      h.getAlbumList,
 		"getAlbumList2":     h.getAlbumList2,
+		"search":            h.searchLegacy,
 		"search2":           h.search2,
 		"search3":           h.search3,
 		// Media
 		"stream":               h.stream,
 		"download":             h.download,
 		"getCoverArt":          h.getCoverArt,
+		"getAvatar":            h.getAvatar,
 		"getTranscodeDecision": h.transcodeDecision,
 		"getTranscodeStream":   h.transcodeStream,
 		// Similarity
@@ -101,6 +113,7 @@ func New(database *db.DB, cfg *config.Config, authenticator *auth.Authenticator,
 		"getNowPlaying":        h.getNowPlaying,
 		"getPlayQueue":         h.getPlayQueue,
 		"savePlayQueue":        h.savePlayQueue,
+		"getBookmarks":         h.getBookmarks,
 		"getPlayQueueByIndex":  h.getPlayQueue,
 		"savePlayQueueByIndex": h.savePlayQueue,
 		// Playlists
