@@ -16,7 +16,7 @@ WEB_DIST := $(shell find internal/webui/dist -type f 2>/dev/null)
 VERSION  ?= 0.1.0
 LDFLAGS  := -s -w -X soncore/internal/config.Version=$(VERSION)
 
-.PHONY: all build build-dsp build-embed dsp dsp-embed rust rust-test rust-test-embed test test-dsp vet fmt check check-dsp logo models notices bundle-check web run clean
+.PHONY: all build build-dsp build-embed dsp dsp-embed rust rust-test rust-test-embed test test-dsp vet fmt check check-dsp logo models notices bundle-check release web run clean
 
 all: build
 
@@ -73,6 +73,10 @@ check-dsp: dsp vet test-dsp rust-test
 # Fails if the embedded UI exceeds its gzipped payload budget.
 bundle-check:
 	@scripts/check-bundle.sh internal/webui/dist
+
+# Cuts a release tag; the GitHub Release workflow builds the binaries.
+release:
+	@scripts/release.sh $(VERSION)
 
 # Collects third-party licence texts for a binary release.
 notices:

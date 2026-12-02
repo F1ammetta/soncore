@@ -532,3 +532,62 @@ abuse.
 | Embeddings | `embedder.rs` + `track_embeddings` + `sqlite-vec` |
 | Vibe engine | `smart_mixes` + analysis columns |
 | Web UI | `/api/webui/*` handlers, JWT middleware |
+
+---
+
+## 11. Analysis and discovery
+
+### Audio analysis
+
+With the Rust compute plane linked (`make build-dsp`), every indexed track is
+analyzed in the background:
+
+| Feature | Method |
+|---|---|
+| Tempo | spectral-flux onset envelope → zero-padded tempogram (no octave folding) |
+| Key | chroma + Krumhansl-Schmuckler, plus Camelot code |
+| Loudness | EBU R128 integrated (LUFS) |
+| Dynamic range | p95 − p10 frame RMS |
+| Timbre | centroid, 85 % rolloff, zero-crossing rate, 8 octave-band shares |
+| Mood proxies | energy, brightness, acousticness, vocal presence |
+
+Mono, 11,025 Hz, 600 s cap, one or two workers. Unsupported containers (e.g.
+Opus) are recorded as `unsupported:<ext>` instead of being retried forever.
+
+### Recommendation playlists
+
+| Playlist | Basis |
+|---|---|
+| `For You · Mix 1..3` | k-means over the neighbourhood of the tracks you played; ordered by harmonic/tempo transitions and an energy arc |
+| `On Repeat` | started ≥ 3 times in the last 30 days |
+| `Fresh Finds` | never played, nearest to what you finish |
+| `Rediscover` | finished (or repeatedly played) but not heard in 30 days |
+| `For You · <genre>` ×≤2 | a real tag with ≥ 25 tracks, ranked by listening |
+| `For You · <preset>` ×≤2 | CLAP text prompts above a measured similarity floor |
+
+Every generated playlist has a composed cover, a one-line reason in its comment,
+`readonly` and `validUntil`. At most ten exist. They are real Subsonic playlists
+with ids that persist across regeneration and temporary disappearance, so
+clients update instead of importing a new copy. Clusters, anchors and presets
+regenerate daily; Fresh/Rediscover/On Repeat every six hours, and early once
+five new distinct tracks (or ten plays) arrive.
+
+Clusters are built from plays, not library density: a new genre claims its own
+mix. Sessions feed a personal co-listening graph. Cluster names are stable
+(`Mix N`) because clients dedupe by name; the descriptor and seed artists live
+in the reason.
+
+### Similarity
+
+Two spaces are indexed by `sqlite-vec`:
+
+| Space | Vector | When |
+|---|---|---|
+| Embeddings | 512-d CLAP audio tower | model configured and track embedded |
+| Acoustic | 22-d hand-crafted descriptors | always, fallback |
+
+Endpoints prefer embeddings and degrade per track. CLAP uses three 10-second
+windows (30 s, 75 s, 120 s), L2-normalises each, averages and normalises;
+roughly 1.2 s/track on an N150. Measured separation: same album 0.95,
+cross-genre 0.84. Swapping the embedding model drops incompatible vectors;
+adding a descriptor bumps `db.AnalyzerVersion` and invalidates old rows.

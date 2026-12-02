@@ -47,3 +47,18 @@ an already-compromised host.
   enabled.
 - The vault key (`SONCORE_SECRET_KEY`) protects sealed Subsonic passwords and
   Last.fm session keys; losing it invalidates both.
+
+## Operational notes
+
+- Subsonic token auth verifies `md5(password + salt)`, so plaintext passwords are
+  sealed at rest with AES-256-GCM under `SONCORE_SECRET_KEY`. A stolen database
+  without the key is useless. Back the key up with the database.
+- Keep the process bound to loopback and terminate TLS at NGINX.
+- Legacy `p=` is plaintext by design and rejected over cleartext HTTP unless
+  `SONCORE_ALLOW_INSECURE_LEGACY=true`. Over HTTPS, `p=enc:<hex>`, bare hex and
+  raw plaintext are accepted.
+- `internal/auth.Authenticator` is the single seam for scoped device keys,
+  OIDC/Authelia forward-auth and rate limiting.
+- Generated playlist covers and cover art are cached immutably; the ids carry a
+  content hash or revalidate, so a changed image is not served under a stale
+  cache entry.

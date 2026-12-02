@@ -350,3 +350,30 @@ Each step must keep `make build` working without Node installed.
 * Podcast/radio/video UI.
 * Client-side audio analysis.
 * Server-side rendering — this is a local-network PWA, not an SEO surface.
+
+---
+
+## 12. Implemented pages
+
+* **Vibe Home** — prompt bar with chips, mix preview showing what the parser
+  applied, save-as-mix, a **For You** shelf of self-updating playlists, and a
+  "jump back in" shelf.
+* **Library** — tracks with BPM/key/quality badges, plus album and artist views.
+* **Smart Mixes** — list, create and edit (diversity / energy / BPM) with a
+  regenerated track list and per-transition key and tempo deltas. **Publish to
+  Subsonic** turns a mix into a real playlist, with a refresh cadence.
+* **Now Playing** — immersive cover, ambient colour from the artwork, acoustic
+  metadata, time-synced lyrics with click-to-seek.
+* **Telemetry** — library coverage, recent plays with completion and skip,
+  completion leaderboard, skip rate.
+* **For You** — up to ten generated playlists with covers and a one-line reason
+  each; On Repeat, skip vetoes and star boosts.
+* **Connections** — link an account to Last.fm; plays are queued, retried and
+  submitted once.
+* **Users** (admin) — create accounts for the web app and Symfonium, generate or
+  reset passwords, toggle admin/disabled. Each account has its own history and
+  recommendations; new accounts get playlists within seconds.
+
+Playback uses one `<audio>` element with `navigator.mediaSession`, scrobbling at
+start and at 50 %/240 s, and a quality selector between direct play and Opus
+transcode.
