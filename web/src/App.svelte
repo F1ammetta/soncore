@@ -179,6 +179,12 @@
     }
     if (e.key === '/' && !typing && !searchOpen) {
       e.preventDefault()
+      // The prompt is the primary input on Home; everywhere else "/" is search.
+      const prompt = document.getElementById('vibe-prompt')
+      if (route.name === 'home' && prompt) {
+        prompt.focus()
+        return
+      }
       searchOpen = true
       return
     }

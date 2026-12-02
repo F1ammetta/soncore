@@ -120,11 +120,11 @@
           {/if}
         </button>
 
-        <div class="h-9 w-9 overflow-hidden rounded ring-1 ring-line sm:hidden">
-          <Cover id={track.albumId} size={80} rounded="rounded-none" />
-        </div>
-
-        <div class="min-w-0">
+        <div class="flex min-w-0 items-center gap-2.5">
+          <div class="h-10 w-10 shrink-0 overflow-hidden rounded ring-1 ring-line sm:hidden">
+            <Cover id={track.albumId} size={80} rounded="rounded-none" />
+          </div>
+          <div class="min-w-0 flex-1">
           <button
             type="button"
             onclick={() => play(track)}
@@ -162,6 +162,7 @@
               </span>
             </div>
           {/if}
+          </div>
         </div>
 
         {#if hasTelemetry}

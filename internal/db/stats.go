@@ -131,6 +131,8 @@ func (d *DB) PlaybackStats(ctx context.Context) (PlaybackSummary, error) {
 // PlaybackEvent is one row of listening history, joined with track identity.
 type PlaybackEvent struct {
 	TrackID    string  `json:"trackId"`
+	AlbumID    string  `json:"albumId,omitempty"`
+	ArtistID   string  `json:"artistId,omitempty"`
 	Title      string  `json:"title"`
 	Artist     string  `json:"artist"`
 	Album      string  `json:"album,omitempty"`
@@ -147,7 +149,8 @@ func (d *DB) RecentPlayback(ctx context.Context, userID string, limit int) ([]Pl
 		limit = 50
 	}
 	rows, err := d.QueryContext(ctx, `
-		SELECT e.track_id, t.title, COALESCE(ar.name, ''), COALESCE(al.name, ''),
+		SELECT e.track_id, COALESCE(t.album_id, ''), COALESCE(t.artist_id, ''),
+		       t.title, COALESCE(ar.name, ''), COALESCE(al.name, ''),
 		       e.started_at, e.played_ms, e.track_duration_ms, e.completion_ratio, e.was_skipped
 		FROM playback_events e
 		JOIN tracks t ON t.id = e.track_id
@@ -168,7 +171,7 @@ func (d *DB) RecentPlayback(ctx context.Context, userID string, limit int) ([]Pl
 			skipped   int
 			startedAt int64
 		)
-		if err := rows.Scan(&e.TrackID, &e.Title, &e.Artist, &e.Album,
+		if err := rows.Scan(&e.TrackID, &e.AlbumID, &e.ArtistID, &e.Title, &e.Artist, &e.Album,
 			&startedAt, &e.PlayedMS, &e.DurationMS, &e.Completion, &skipped); err != nil {
 			return nil, err
 		}

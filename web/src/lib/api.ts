@@ -118,6 +118,8 @@ export type VibeResponse = {
 
 export type PlaybackEvent = {
   trackId: string
+  albumId?: string
+  artistId?: string
   title: string
   artist: string
   album?: string
@@ -139,6 +141,7 @@ export type Recommendation = {
   generatedAt: number
   reason?: string
   coverArt?: string
+  durationMs?: number
   tracks: Track[]
 }
 
@@ -159,6 +162,8 @@ export type ScrobblerStatus = {
 export type ScanStatus = {
   scanning: boolean
   count: number
+  analysed?: number
+  embedded?: number
   current?: string
   error?: string
   lastScan?: number
@@ -637,7 +642,10 @@ export const api = {
   scan: () => request<ScanStatus>('/api/scan'),
   startScan: () => request<ScanStatus>('/api/scan', { method: 'POST', body: '{}' }),
 
-  recommendations: () => request<{ recommendations: Recommendation[] }>('/api/recommendations'),
+  recommendations: (summary = false) =>
+    request<{ recommendations: Recommendation[] }>(
+      `/api/recommendations${summary ? '?summary=1' : ''}`,
+    ),
   refreshRecommendations: () =>
     request<{ generated: number }>('/api/recommendations/refresh', {
       method: 'POST',
