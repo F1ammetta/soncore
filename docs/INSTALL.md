@@ -78,24 +78,33 @@ similarity still work; semantic search and prompt mixes degrade gracefully.
 
 ## Docker / Podman
 
-The repository ships a `Dockerfile` and a `compose.yml` for homelabs that run
-everything in containers. systemd + the tarball remains the primary path; the
-container builds the same `make build-embed` binary on Ubuntu 24.04 and carries
-its own libc, so it runs on hosts older than the release binaries' 2.39
-baseline.
+The multi-arch image is published to GitHub Container Registry for linux/amd64
+and linux/arm64. systemd + the tarball remains the primary path; the container
+is the pull-and-run option for Docker/Podman homelabs.
+
+```bash
+docker pull ghcr.io/f1ammetta/soncore:latest
+```
+
+Tags: `latest` follows releases, `edge` follows `main`, and releases also
+publish `vX.Y.Z` and `X.Y.Z`. Set `SONCORE_VERSION` in `.env` to pin one.
 
 ```bash
 cp deploy/docker.env.example .env
 $EDITOR .env                      # SONCORE_MUSIC_PATH, SONCORE_ADMIN_PASSWORD
-docker compose up -d --build
+docker compose pull && docker compose up -d
 ```
 
 `compose.yml` mounts the library at `/music` read-only and the database at
 `/data`, publishes the port on `4533`, and runs the process as an unprivileged
-user. The first build compiles Go, Rust and ONNX Runtime, so give it a few
-minutes; later builds reuse the layers. `make models` writes the CLAP weights
-to `./data/models`, which is inside the `/data` volume, so uncommenting these
-variables is enough:
+user. The image is built by the `Container` workflow on Ubuntu 24.04 and carries
+its own libc, so it runs on hosts older than the release binaries' 2.39
+baseline. To build from source instead, uncomment the `build:` block in
+`compose.yml` and run `docker compose up -d --build`; that compiles Go, Rust and
+ONNX Runtime locally, so give it a few minutes.
+
+`make models` writes the CLAP weights to `./data/models`, which is inside the
+`/data` volume, so uncommenting these variables is enough:
 
 ```yaml
     environment:

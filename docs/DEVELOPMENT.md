@@ -623,6 +623,12 @@ baseline; the workflow fails if the linked binary references a newer
 `GLIBC_*` symbol. `Dockerfile` and `compose.yml` build the same binary on
 Ubuntu 24.04; the image carries its own libc, so it runs on older hosts.
 
+The `Container` workflow publishes a multi-arch image to GHCR
+(`ghcr.io/f1ammetta/soncore`): `latest`, `vX.Y.Z` and `X.Y.Z` on tags, `edge`
+on `main`, and `test` for a manual dispatch on another branch. It builds each
+architecture on its native runner, then creates the manifest from the two
+digests.
+
 ## How to work on the project
 
 ### Build and test

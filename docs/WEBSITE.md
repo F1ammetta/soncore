@@ -175,12 +175,13 @@ sudo install -m755 bin/soncore /usr/local/bin/
 sudo systemctl enable --now soncore
 ```
 
-Or run the container (same binary, self-contained image for older-glibc
-hosts):
+Or pull the multi-arch image (self-contained, for older-glibc hosts):
 
 ```sh
+docker pull ghcr.io/f1ammetta/soncore:latest
+
 cp deploy/docker.env.example .env
-docker compose up -d --build
+docker compose pull && docker compose up -d
 ```
 
 Requirements: Linux amd64/arm64, `ffmpeg`/`ffprobe`, ~500 MB RSS with
