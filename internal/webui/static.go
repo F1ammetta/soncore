@@ -57,6 +57,18 @@ func Handler() (http.Handler, error) {
 	}), nil
 }
 
+// Avatar returns a square PNG for Subsonic getAvatar. Soncore does not model
+// per-user images, so every account gets the app icon instead of a 404 that
+// some clients render as a broken image.
+func Avatar() ([]byte, bool) {
+	for _, name := range []string{"icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png"} {
+		if b, err := fs.ReadFile(assets, "dist/"+name); err == nil {
+			return b, true
+		}
+	}
+	return nil, false
+}
+
 // setCacheHeaders gives Vite's content-hashed assets a one-year immutable
 // cache and keeps HTML revalidated, so a rebuilt binary is picked up.
 func setCacheHeaders(w http.ResponseWriter, name string) {

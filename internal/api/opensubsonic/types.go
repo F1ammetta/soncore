@@ -57,6 +57,14 @@ type Envelope struct {
 	TranscodeDecision *TranscodeDecision `json:"transcodeDecision,omitempty" xml:"transcodeDecision,omitempty"`
 	User              *UserInfo          `json:"user,omitempty" xml:"user,omitempty"`
 	Users             *Users             `json:"users,omitempty" xml:"users,omitempty"`
+	// ArtistInfo/AlbumInfo carry the v1 payloads, ArtistInfo2/AlbumInfo2 the
+	// v2 ones; the children are identical.
+	ArtistInfo   *ArtistInfo   `json:"artistInfo,omitempty" xml:"artistInfo,omitempty"`
+	ArtistInfo2  *ArtistInfo   `json:"artistInfo2,omitempty" xml:"artistInfo2,omitempty"`
+	AlbumInfo    *AlbumInfo    `json:"albumInfo,omitempty" xml:"albumInfo,omitempty"`
+	AlbumInfo2   *AlbumInfo    `json:"albumInfo2,omitempty" xml:"albumInfo2,omitempty"`
+	SearchResult *SearchResult `json:"searchResult,omitempty" xml:"searchResult,omitempty"`
+	Bookmarks    *Bookmarks    `json:"bookmarks,omitempty" xml:"bookmarks,omitempty"`
 
 	OpenSubsonicExtensions ExtensionList `json:"openSubsonicExtensions,omitempty" xml:"openSubsonicExtensions,omitempty"`
 }
@@ -434,4 +442,42 @@ func ISOPtr(ts *int64) string {
 		return ""
 	}
 	return ISO(*ts)
+}
+
+// ArtistInfo is the getArtistInfo/getArtistInfo2 payload. Text and images come
+// from Last.fm when an API key is configured; similar artists are resolved to
+// local ones so a client can navigate them.
+type ArtistInfo struct {
+	Biography      string      `json:"biography,omitempty" xml:"biography,omitempty"`
+	MusicBrainzID  string      `json:"musicBrainzId,omitempty" xml:"musicBrainzId,omitempty"`
+	LastFmURL      string      `json:"lastFmUrl,omitempty" xml:"lastFmUrl,omitempty"`
+	SmallImageURL  string      `json:"smallImageUrl,omitempty" xml:"smallImageUrl,omitempty"`
+	MediumImageURL string      `json:"mediumImageUrl,omitempty" xml:"mediumImageUrl,omitempty"`
+	LargeImageURL  string      `json:"largeImageUrl,omitempty" xml:"largeImageUrl,omitempty"`
+	SimilarArtist  []ArtistID3 `json:"similarArtist,omitempty" xml:"similarArtist,omitempty"`
+}
+
+// AlbumInfo is the getAlbumInfo/getAlbumInfo2 payload.
+type AlbumInfo struct {
+	Notes          string `json:"notes,omitempty" xml:"notes,omitempty"`
+	MusicBrainzID  string `json:"musicBrainzId,omitempty" xml:"musicBrainzId,omitempty"`
+	LastFmURL      string `json:"lastFmUrl,omitempty" xml:"lastFmUrl,omitempty"`
+	SmallImageURL  string `json:"smallImageUrl,omitempty" xml:"smallImageUrl,omitempty"`
+	MediumImageURL string `json:"mediumImageUrl,omitempty" xml:"mediumImageUrl,omitempty"`
+	LargeImageURL  string `json:"largeImageUrl,omitempty" xml:"largeImageUrl,omitempty"`
+}
+
+// Bookmark is one saved playback position.
+type Bookmark struct {
+	Entry    Child  `json:"entry" xml:"entry"`
+	Position int64  `json:"position" xml:"position,attr"`
+	Username string `json:"username" xml:"username,attr"`
+	Comment  string `json:"comment,omitempty" xml:"comment,attr,omitempty"`
+	Created  string `json:"created" xml:"created,attr"`
+}
+
+// Bookmarks wraps getBookmarks. Soncore stores no bookmark rows yet, so this is
+// an always-empty (but valid) list rather than an unknown-method error.
+type Bookmarks struct {
+	Items []Bookmark `json:"bookmark" xml:"bookmark"`
 }

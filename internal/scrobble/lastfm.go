@@ -98,13 +98,18 @@ func (c *Client) Call(ctx context.Context, method string, params map[string]stri
 	form.Set("api_key", c.APIKey)
 	form.Set("format", "json")
 
-	signed := map[string]string{}
-	for k, v := range params {
-		signed[k] = v
+	// Read-only methods (artist.getinfo, album.getinfo) accept an unsigned
+	// call, so an installation that only sets an API key still gets bios.
+	// Signed calls would be rejected as invalid without the shared secret.
+	if c.Secret != "" {
+		signed := map[string]string{}
+		for k, v := range params {
+			signed[k] = v
+		}
+		signed["method"] = method
+		signed["api_key"] = c.APIKey
+		form.Set("api_sig", c.Sign(signed))
 	}
-	signed["method"] = method
-	signed["api_key"] = c.APIKey
-	form.Set("api_sig", c.Sign(signed))
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL, strings.NewReader(form.Encode()))
 	if err != nil {

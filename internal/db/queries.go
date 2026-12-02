@@ -370,6 +370,23 @@ func (d *DB) GetArtist(ctx context.Context, id string) (*Artist, error) {
 	return &list[0], nil
 }
 
+// GetArtistByName resolves an artist by display name. Last.fm returns names,
+// not ids, so the info endpoints need this to link similar artists locally.
+func (d *DB) GetArtistByName(ctx context.Context, name string) (*Artist, error) {
+	list, err := d.queryArtists(ctx, `
+		SELECT ar.id, ar.name, ar.sort_name, ar.cover_art, ar.starred_at,
+		       (SELECT COUNT(*) FROM albums al WHERE al.artist_id = ar.id)
+		FROM artists ar WHERE ar.name = ? COLLATE NOCASE
+		ORDER BY ar.name LIMIT 1`, name)
+	if err != nil {
+		return nil, err
+	}
+	if len(list) == 0 {
+		return nil, ErrNotFound
+	}
+	return &list[0], nil
+}
+
 const albumSelect = `
 SELECT al.id, COALESCE(al.artist_id, ''), COALESCE(ar.name, ''), al.name, al.sort_name,
        COALESCE(al.year, 0), al.genre, COALESCE(al.cover_art, ''), al.starred_at, al.created_at,

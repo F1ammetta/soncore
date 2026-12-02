@@ -227,13 +227,27 @@ func (h *Handler) albumList(w http.ResponseWriter, r *http.Request, q params, mo
 	Write(w, r, env, h.Cfg.DefaultFormat)
 }
 
+func (h *Handler) searchLegacy(w http.ResponseWriter, r *http.Request, _ *auth.Principal, q params) {
+	h.search(w, r, q, searchLegacy)
+}
+
 func (h *Handler) search2(w http.ResponseWriter, r *http.Request, _ *auth.Principal, q params) {
-	h.search(w, r, q, false)
+	h.search(w, r, q, searchV2)
 }
 
 func (h *Handler) search3(w http.ResponseWriter, r *http.Request, _ *auth.Principal, q params) {
-	h.search(w, r, q, true)
+	h.search(w, r, q, searchV3)
 }
+
+// searchFlavour selects the envelope key: `search` predates `search2` and
+// returns a searchResult element whose children are the same.
+type searchFlavour int
+
+const (
+	searchLegacy searchFlavour = iota
+	searchV2
+	searchV3
+)
 
 // normalizeSearchQuery turns the "give me everything" sentinels into an empty
 // query. Symfonium enumerates the library with `query=""` — two literal quote
@@ -252,7 +266,7 @@ func normalizeSearchQuery(raw string) string {
 	return q
 }
 
-func (h *Handler) search(w http.ResponseWriter, r *http.Request, q params, modern bool) {
+func (h *Handler) search(w http.ResponseWriter, r *http.Request, q params, flavour searchFlavour) {
 	query := normalizeSearchQuery(q.str("query", ""))
 	result, err := h.DB.Search3(r.Context(), query,
 		q.int("artistCount", 20), q.int("artistOffset", 0),
@@ -275,10 +289,13 @@ func (h *Handler) search(w http.ResponseWriter, r *http.Request, q params, moder
 	}
 
 	env := NewEnvelope()
-	if modern {
+	switch flavour {
+	case searchV3:
 		env.SearchResult3 = out
-	} else {
+	case searchV2:
 		env.SearchResult2 = out
+	default:
+		env.SearchResult = out
 	}
 	Write(w, r, env, h.Cfg.DefaultFormat)
 }
