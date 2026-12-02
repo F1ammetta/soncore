@@ -15,7 +15,7 @@ SQL_SRCS := $(shell find internal/db/migrations -name '*.sql' 2>/dev/null)
 WEB_DIST := $(shell find internal/webui/dist -type f 2>/dev/null)
 LDFLAGS  := -s -w
 
-.PHONY: all build build-dsp build-embed dsp dsp-embed rust rust-test rust-test-embed test test-dsp vet fmt check check-dsp logo models notices web run clean
+.PHONY: all build build-dsp build-embed dsp dsp-embed rust rust-test rust-test-embed test test-dsp vet fmt check check-dsp logo models notices bundle-check web run clean
 
 all: build
 
@@ -68,6 +68,10 @@ check: vet test rust-test
 
 # Full check once the compute plane is built.
 check-dsp: dsp vet test-dsp rust-test
+
+# Fails if the embedded UI exceeds its gzipped payload budget.
+bundle-check:
+	@scripts/check-bundle.sh internal/webui/dist
 
 # Collects third-party licence texts for a binary release.
 notices:

@@ -1,0 +1,67 @@
+name: Bug report
+description: Something does not work as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please do not paste `SONCORE_SECRET_KEY`, tokens, or full environment
+        files. A stack trace or the relevant log lines are enough.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version and build
+      description: Output of `soncore -version`, or the release tag.
+      placeholder: v0.1.0, features=dsp+embed
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How is it installed?
+      options:
+        - Built from source
+        - Release binary
+        - Container
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: library
+    attributes:
+      label: Library size
+      description: Approximate track count and formats.
+      placeholder: ~2,000 files, FLAC/MP3
+  - type: dropdown
+    id: client
+    attributes:
+      label: Client
+      options:
+        - Symfonium
+        - Web UI
+        - Feishin
+        - Other Subsonic client
+        - curl / API
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant lines from `journalctl -u soncore` around the failure.
+      render: shell
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues.
+          required: true
+        - label: I read the troubleshooting notes in docs/DEVELOPMENT.md.
