@@ -71,8 +71,9 @@ the browser is a first-class client too.
 
 ## Status
 
-M1–M4 are complete and running against a 1,931-track reference library; the
-acoustic map and polish remain. Details:
+M1–M4 are complete and running against a 1,931-track reference library, now
+including the acoustic map. Remaining work is polish and the roadmap in
+[docs/BACKLOG.md](docs/BACKLOG.md). Details:
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ## Contributing
