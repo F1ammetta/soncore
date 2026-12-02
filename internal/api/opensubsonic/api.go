@@ -81,9 +81,19 @@ func queryInt(r *http.Request, key string, def, max int) int {
 func (h *Handler) apiLibraryTracks(w http.ResponseWriter, r *http.Request) {
 	limit := queryInt(r, "limit", 100, 500)
 	offset := queryInt(r, "offset", 0, 0)
+	q := r.URL.Query()
 
 	ctx := r.Context()
-	tracks, err := h.DB.QueryTracksPage(ctx, limit, offset)
+	tracks, total, err := h.DB.BrowseTracks(ctx, db.TrackBrowse{
+		Query:    q.Get("q"),
+		Genre:    q.Get("genre"),
+		ArtistID: q.Get("artistId"),
+		AlbumID:  q.Get("albumId"),
+		Starred:  q.Get("starred") == "true",
+		Sort:     q.Get("sort"),
+		Limit:    limit,
+		Offset:   offset,
+	})
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
@@ -107,16 +117,37 @@ func (h *Handler) apiLibraryTracks(w http.ResponseWriter, r *http.Request) {
 		out = append(out, telemetryTrack(t, f))
 	}
 
-	total, err := h.DB.CountTracks(ctx)
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-		return
-	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"tracks": out,
 		"total":  total,
 		"limit":  limit,
 		"offset": offset,
+	})
+}
+
+// apiScan reports scan progress and, on POST, asks the scanner to start now.
+func (h *Handler) apiScan(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodPost && h.Trigger != nil {
+		go h.Trigger()
+	}
+	status, err := h.DB.ScanStatus(r.Context())
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	folders, ferr := h.DB.ListMusicFolders(r.Context())
+	folderCount := len(folders)
+	if ferr != nil || folderCount == 0 {
+		folderCount = 1
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"scanning":    status.Scanning,
+		"count":       status.Count,
+		"current":     status.Current,
+		"error":       status.Error,
+		"lastScan":    status.LastScan,
+		"startedAt":   status.StartedAt,
+		"folderCount": folderCount,
 	})
 }
 
