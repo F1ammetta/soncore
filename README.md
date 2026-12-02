@@ -16,7 +16,8 @@ Subsonic client.
 
 ## Highlights
 
-- **Local-first.** One binary, SQLite, no containers, no cloud, no telemetry.
+- **Local-first.** One binary, SQLite, no containers, no cloud, nothing leaves
+  your network.
 - **Sonic similarity.** CLAP embeddings plus hand-crafted DSP features, not just
   tags.
 - **Playlists that keep themselves.** For You mixes, On Repeat, Fresh Finds,
