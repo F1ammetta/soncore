@@ -13,7 +13,8 @@ RUST_DIR := rust/soncore_dsp
 GO_SRCS  := $(shell find cmd internal -name '*.go' 2>/dev/null)
 SQL_SRCS := $(shell find internal/db/migrations -name '*.sql' 2>/dev/null)
 WEB_DIST := $(shell find internal/webui/dist -type f 2>/dev/null)
-LDFLAGS  := -s -w
+VERSION  ?= 0.1.0
+LDFLAGS  := -s -w -X soncore/internal/config.Version=$(VERSION)
 
 .PHONY: all build build-dsp build-embed dsp dsp-embed rust rust-test rust-test-embed test test-dsp vet fmt check check-dsp logo models notices bundle-check web run clean
 

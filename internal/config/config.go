@@ -19,10 +19,11 @@ import (
 	"time"
 )
 
-const (
-	// Version is the server version reported to OpenSubsonic clients.
-	Version = "0.1.0"
+// Version is the server version reported to OpenSubsonic clients. It is a var
+// so release builds can stamp the tag with -X.
+var Version = "0.1.0"
 
+const (
 	// APIVersion is the OpenSubsonic / Subsonic API version we speak.
 	APIVersion = "1.16.1"
 
