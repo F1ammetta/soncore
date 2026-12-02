@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/F1ammetta/soncore/actions/workflows/ci.yml/badge.svg)](https://github.com/F1ammetta/soncore/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/F1ammetta/soncore?sort=semver)](https://github.com/F1ammetta/soncore/releases)
+[![Container](https://img.shields.io/badge/ghcr.io-soncore-2496ed?logo=docker&logoColor=white)](https://github.com/F1ammetta/soncore/pkgs/container/soncore)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
 
 **A self-hosted music server that actually listens.**
@@ -53,11 +54,13 @@ Subsonic client.
 </table>
 
 <p align="center">
-  <img src="docs/assets/screens/mobile-home.jpg" alt="Soncore on a phone: home" width="24%">
-  &nbsp;&nbsp;
-  <img src="docs/assets/screens/mobile-now-playing.jpg" alt="Soncore on a phone: now playing with lyrics" width="24%">
-  &nbsp;&nbsp;
-  <img src="docs/assets/screens/mobile-library.jpg" alt="Soncore on a phone: library" width="24%">
+  <img src="docs/assets/screens/mobile-home.jpg" alt="Soncore on a phone: home" width="23%">
+  &nbsp;
+  <img src="docs/assets/screens/mobile-now-playing.jpg" alt="Soncore on a phone: now playing with lyrics" width="23%">
+  &nbsp;
+  <img src="docs/assets/screens/mobile-acoustic-map.jpg" alt="Soncore on a phone: acoustic map with cluster regions and a selected track" width="23%">
+  &nbsp;
+  <img src="docs/assets/screens/mobile-library.jpg" alt="Soncore on a phone: library" width="23%">
 </p>
 
 ## Install
@@ -70,13 +73,19 @@ make models        # optional CLAP weights, checksum-pinned
 sudo install -m0755 bin/soncore /usr/local/bin/
 ```
 
-Or run the container. It builds the same binary on Ubuntu 24.04 and carries its
-own libc, so it also works on hosts older than the release baseline:
+Or pull the multi-arch image (linux amd64/arm64), then run it with Compose:
 
 ```bash
+docker pull ghcr.io/f1ammetta/soncore:latest
+
 cp deploy/docker.env.example .env   # music path + first-start admin password
-docker compose up -d --build
+docker compose pull && docker compose up -d
 ```
+
+`latest` follows releases; `edge` follows `main`; release tags such as `0.1.5`
+are available too (`SONCORE_VERSION` in `.env`). The image carries its own libc,
+so it also works on hosts older than the release baseline. To build from source,
+uncomment the `build:` block in `compose.yml` and run `docker compose up -d --build`.
 
 Set `SONCORE_MUSIC_DIR`, `SONCORE_DATA_DIR` and `SONCORE_SECRET_KEY`, then run
 it under systemd. Requirements: Linux, `ffmpeg`/`ffprobe`, Go 1.26+ (Rust for

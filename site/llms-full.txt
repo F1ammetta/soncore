@@ -19,7 +19,8 @@ embedded web app for desktop and phone.
 
 - License: AGPL-3.0
 - Runtime: one binary, one SQLite database (with sqlite-vec); no containers
-  required (a Dockerfile and compose.yml are included)
+  required (a multi-arch image is published at ghcr.io/f1ammetta/soncore; a
+  Dockerfile and compose.yml are included)
 - Clients: Symfonium (reference), Feishin, Amperfy, Supersonic, any Subsonic or
   OpenSubsonic client, plus the built-in web app
 - Platforms: Linux amd64 and arm64
@@ -142,12 +143,14 @@ sudo install -m755 bin/soncore /usr/local/bin/
 sudo systemctl enable --now soncore
 ```
 
-Or run the container. It builds the same binary in a self-contained image, so
-it also runs on hosts older than the release glibc baseline:
+Or pull the multi-arch container image. It carries its own libc, so it also
+runs on hosts older than the release glibc baseline:
 
 ```sh
+docker pull ghcr.io/f1ammetta/soncore:latest
+
 cp deploy/docker.env.example .env
-docker compose up -d --build
+docker compose pull && docker compose up -d
 ```
 
 Requirements: Linux amd64/arm64, `ffmpeg` and `ffprobe`. About 500 MB RSS with

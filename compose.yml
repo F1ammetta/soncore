@@ -2,22 +2,23 @@
 #
 #   cp deploy/docker.env.example .env
 #   $EDITOR .env            # music path and the first-start admin password
-#   docker compose up -d --build
+#   docker compose pull && docker compose up -d
 #
-# The image builds from source (Go + Rust + ONNX Runtime), so the first build
-# takes a while. It carries its own libc, so it runs on older Docker hosts too.
-# /music is mounted read-only; /data holds the SQLite database, cover cache and
-# secret key.
+# Pulls the multi-arch image from GHCR. To build from source instead, uncomment
+# the `build:` block and run `docker compose up -d --build`. The image carries
+# its own libc, so it runs on older Docker hosts too. /music is mounted
+# read-only; /data holds the SQLite database, cover cache and secret key.
 
 name: soncore
 
 services:
   soncore:
-    build:
-      context: .
-      args:
-        VERSION: ${SONCORE_VERSION:-dev}
-    image: soncore:${SONCORE_VERSION:-dev}
+    image: ghcr.io/f1ammetta/soncore:${SONCORE_VERSION:-latest}
+    # Build locally instead of pulling:
+    # build:
+    #   context: .
+    #   args:
+    #     VERSION: ${SONCORE_VERSION:-dev}
     container_name: soncore
     restart: unless-stopped
     ports:

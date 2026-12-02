@@ -508,14 +508,15 @@
             <p>
               Download a prebuilt Linux binary, or build with Go 1.26+ (Rust only
               for the compute plane), install it, and point a systemd unit at
-              your music folder. The server never runs Node. A Dockerfile and
-              <code>compose.yml</code> build the same binary in a self-contained
-              container for Docker-only hosts.
+              your music folder. The server never runs Node. A multi-arch image
+              is published at <code>ghcr.io/f1ammetta/soncore</code>; the
+              included <code>compose.yml</code> pulls it by default.
             </p>
             <p class="meta">
               Linux · amd64/arm64 · <code>ffmpeg</code>/<code>ffprobe</code> ·
               ~500 MB RSS with embeddings ·
-              <a href="https://github.com/F1ammetta/soncore/releases/latest">latest release</a>
+              <a href="https://github.com/F1ammetta/soncore/releases/latest">latest release</a> ·
+              <a href="https://github.com/F1ammetta/soncore/pkgs/container/soncore">container image</a>
             </p>
           </div>
           <div class="terminal" aria-label="Install commands">
@@ -532,7 +533,10 @@ make build-embed
 make models
 
 sudo install -m755 bin/soncore /usr/local/bin/
-sudo systemctl enable --now soncore</code></pre>
+sudo systemctl enable --now soncore
+
+<span class="c"># or pull the multi-arch image</span>
+docker pull ghcr.io/f1ammetta/soncore:latest</code></pre>
           </div>
         </div>
       </section>
