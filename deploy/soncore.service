@@ -1,0 +1,35 @@
+[Unit]
+Description=Soncore OpenSubsonic music server
+Documentation=https://github.com/soncore/soncore
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=soncore
+Group=soncore
+WorkingDirectory=/var/lib/soncore
+EnvironmentFile=/etc/soncore/soncore.env
+ExecStart=/usr/local/bin/soncore
+Restart=on-failure
+RestartSec=5s
+
+# The scanner shells out to ffmpeg/ffprobe, so keep a normal PATH.
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+
+# Hardening: the process only needs its data dir and the read-only library.
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+ReadWritePaths=/var/lib/soncore
+ReadOnlyPaths=/srv/music
+
+[Install]
+WantedBy=multi-user.target
