@@ -16,14 +16,19 @@ if [ ! -f "$src" ]; then
   exit 0
 fi
 
-mkdir -p "$out"
+mkdir -p "$out" "$root/site/assets/icons"
 cp "$src" "$root/web/public/logo.svg"
+cp "$src" "$root/site/assets/logo.svg"
 
 if command -v rsvg-convert >/dev/null 2>&1; then
   for size in 32 48 180 192 512; do
     rsvg-convert --width "$size" --height "$size" "$src" -o "$out/icon-$size.png"
+    cp "$out/icon-$size.png" "$root/site/assets/icons/icon-$size.png"
   done
-  echo "logo: regenerated $(ls "$out" | wc -l) icons from assets/logo.svg"
+  if [ -f "$root/site/assets/og.svg" ]; then
+    rsvg-convert --width 1200 --height 630 "$root/site/assets/og.svg" -o "$root/site/assets/og.png"
+  fi
+  echo "logo: regenerated $(ls "$out" | wc -l) icons for web and site"
 else
   echo "logo: rsvg-convert not found; keeping existing icons (install librsvg)" >&2
 fi

@@ -8,15 +8,7 @@
     </linearGradient>
   </defs>
   <rect width="1200" height="630" fill="url(#bg)"/>
-  <g transform="translate(90,150) scale(0.32)">
-    <rect width="1024" height="1024" rx="224" fill="#0d1117"/>
-    <circle cx="512" cy="512" r="316" fill="none" stroke="#2dd4bf" stroke-width="24" opacity="0.22"/>
-    <g fill="url(#wave)">
-      <rect x="316" y="396" width="72" height="232" rx="36"/>
-      <rect x="476" y="292" width="72" height="440" rx="36"/>
-      <rect x="636" y="424" width="72" height="176" rx="36"/>
-    </g>
-  </g>
+  <image href="logo.svg" x="90" y="150" width="328" height="328" />
   <text x="470" y="300" font-family="DejaVu Sans, Liberation Sans, sans-serif" font-size="92" font-weight="700" fill="#e6edf3">Soncore</text>
   <text x="472" y="368" font-family="DejaVu Sans, Liberation Sans, sans-serif" font-size="34" fill="#8b949e">A music server that actually listens.</text>
   <text x="472" y="470" font-family="DejaVu Sans, Liberation Sans, sans-serif" font-size="26" fill="#2dd4bf">soncore.net</text>
