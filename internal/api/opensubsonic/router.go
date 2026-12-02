@@ -66,6 +66,12 @@ func New(database *db.DB, cfg *config.Config, authenticator *auth.Authenticator,
 		"getLicense":                h.getLicense,
 		"getUser":                   h.getUser,
 		"getUsers":                  h.getUsers,
+		"createUser":                h.createUser,
+		"updateUser":                h.updateUser,
+		"deleteUser":                h.deleteUser,
+		"changePassword":            h.changePassword,
+		"getChatMessages":           h.getChatMessages,
+		"addChatMessage":            h.addChatMessage,
 		"tokenInfo":                 h.tokenInfo,
 		"getOpenSubsonicExtensions": h.getOpenSubsonicExtensions,
 		"getMusicFolders":           h.getMusicFolders,
@@ -101,22 +107,44 @@ func New(database *db.DB, cfg *config.Config, authenticator *auth.Authenticator,
 		"getSonicSimilarTracks": h.getSonicSimilarTracks,
 		"findSonicPath":         h.findSonicPath,
 		// Annotations & telemetry
-		"star":                 h.star,
-		"unstar":               h.unstar,
-		"setRating":            h.setRating,
-		"scrobble":             h.scrobble,
-		"reportPlayback":       h.reportPlayback,
-		"getStarred":           h.getStarred,
-		"getStarred2":          h.getStarred2,
-		"getRandomSongs":       h.getRandomSongs,
-		"getSongsByGenre":      h.getSongsByGenre,
-		"getTopSongs":          h.getTopSongs,
-		"getNowPlaying":        h.getNowPlaying,
-		"getPlayQueue":         h.getPlayQueue,
-		"savePlayQueue":        h.savePlayQueue,
-		"getBookmarks":         h.getBookmarks,
-		"getPlayQueueByIndex":  h.getPlayQueue,
-		"savePlayQueueByIndex": h.savePlayQueue,
+		"star":                       h.star,
+		"unstar":                     h.unstar,
+		"setRating":                  h.setRating,
+		"scrobble":                   h.scrobble,
+		"reportPlayback":             h.reportPlayback,
+		"getStarred":                 h.getStarred,
+		"getStarred2":                h.getStarred2,
+		"getRandomSongs":             h.getRandomSongs,
+		"getSongsByGenre":            h.getSongsByGenre,
+		"getTopSongs":                h.getTopSongs,
+		"getNowPlaying":              h.getNowPlaying,
+		"getPlayQueue":               h.getPlayQueue,
+		"savePlayQueue":              h.savePlayQueue,
+		"getBookmarks":               h.getBookmarks,
+		"createBookmark":             h.createBookmark,
+		"deleteBookmark":             h.deleteBookmark,
+		"jukeboxControl":             h.jukeboxControl,
+		"getInternetRadioStations":   h.getInternetRadioStations,
+		"createInternetRadioStation": h.createInternetRadioStation,
+		"updateInternetRadioStation": h.updateInternetRadioStation,
+		"deleteInternetRadioStation": h.deleteInternetRadioStation,
+		"getShares":                  h.getShares,
+		"createShare":                h.unsupported("Sharing"),
+		"updateShare":                h.unsupported("Sharing"),
+		"deleteShare":                h.unsupported("Sharing"),
+		"getPodcasts":                h.getPodcasts,
+		"getNewestPodcasts":          h.getNewestPodcasts,
+		"refreshPodcasts":            h.unsupported("Podcasts"),
+		"createPodcastChannel":       h.unsupported("Podcasts"),
+		"deletePodcastChannel":       h.unsupported("Podcasts"),
+		"deletePodcastEpisode":       h.unsupported("Podcasts"),
+		"downloadPodcastEpisode":     h.unsupported("Podcasts"),
+		"getVideos":                  h.getVideos,
+		"getVideoInfo":               h.unsupported("Video"),
+		"getCaptions":                h.unsupported("Video captions"),
+		"hls":                        h.unsupported("HLS streaming"),
+		"getPlayQueueByIndex":        h.getPlayQueue,
+		"savePlayQueueByIndex":       h.savePlayQueue,
 		// Playlists
 		"getPlaylists":   h.getPlaylists,
 		"getPlaylist":    h.getPlaylist,
@@ -276,8 +304,28 @@ func (h *Handler) dispatch(w http.ResponseWriter, r *http.Request) {
 
 	fn, ok := h.routes[method]
 	if !ok {
+		h.Log.Warn("unknown method", "method", method,
+			"client", r.URL.Query().Get("c"), "ip", clientIP(r, h.Cfg.TrustProxy))
 		WriteError(w, r, ErrNotFound, "unknown method: "+method, h.Cfg.DefaultFormat)
 		return
+	}
+
+	// The OpenSubsonic formPost extension: clients send the same parameters in
+	// an urlencoded body. Parse it once here so authentication, `f` and the
+	// handlers all see one merged parameter set. A 1 MiB cap keeps a stray
+	// upload from buffering memory.
+	if r.Method == http.MethodPost {
+		ct := strings.ToLower(r.Header.Get("Content-Type"))
+		if ct != "" && !strings.HasPrefix(ct, "application/x-www-form-urlencoded") {
+			WriteError(w, r, ErrGeneric,
+				"POST requires application/x-www-form-urlencoded", h.Cfg.DefaultFormat)
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+		if err := r.ParseForm(); err != nil {
+			WriteError(w, r, ErrGeneric, "Invalid form body", h.Cfg.DefaultFormat)
+			return
+		}
 	}
 
 	var principal *auth.Principal

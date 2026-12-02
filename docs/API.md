@@ -7,8 +7,15 @@ and Web UI session JWTs.
 
 ## OpenSubsonic (`/rest`)
 
-* **System** — `ping`, `getLicense`, `tokenInfo`, `getUser`, `getUsers`,
-  `getOpenSubsonicExtensions`, `getMusicFolders`, `getScanStatus`, `startScan`
+Requests may be GET with parameters in the query string, or POST with
+`Content-Type: application/x-www-form-urlencoded` (the `formPost` extension;
+bodies are capped at 1 MiB). Both carry authentication and `f` the same way.
+
+* **System** — `ping`, `getLicense`, `tokenInfo`, `getOpenSubsonicExtensions`,
+  `getMusicFolders`, `getScanStatus`, `startScan`
+* **User management** — `getUser`, `getUsers`, `createUser`, `updateUser`,
+  `deleteUser`, `changePassword` (every mutation is admin-only except changing
+  your own password; the last enabled admin cannot be removed or demoted)
 * **Browsing** — `getIndexes`, `getMusicDirectory`, `getArtists`, `getArtist`,
   `getAlbum`, `getSong`, `getGenres`, `getAlbumList`, `getAlbumList2`,
   `getArtistInfo`, `getArtistInfo2`, `getAlbumInfo`, `getAlbumInfo2`,
@@ -19,22 +26,38 @@ and Web UI session JWTs.
   wiki methods require a Pro-subscribed key). Similar artists are resolved to
   local library entries so clients can navigate them. Without a working key
   they still answer with a valid, empty payload — and the server logs the
-  reason once at startup instead of failing the request.
+  reason once instead of failing the request.
 * **Media** — `stream`, `download`, `getCoverArt`, `getAvatar`,
   `getTranscodeDecision`, `getTranscodeStream`
 * **Annotations / telemetry** — `star`, `unstar`, `setRating`, `scrobble`,
   `reportPlayback`, `getStarred`, `getStarred2`, `getRandomSongs`,
-  `getSongsByGenre`, `getTopSongs`, `getNowPlaying`, `getPlayQueue`,
-  `savePlayQueue`, `getPlayQueueByIndex`, `savePlayQueueByIndex`, `getBookmarks`
+  `getSongsByGenre`, `getTopSongs`, `getNowPlaying`
+* **Resume and queues** — `getBookmarks`, `createBookmark`, `deleteBookmark`,
+  `getPlayQueue`, `savePlayQueue`, `getPlayQueueByIndex`,
+  `savePlayQueueByIndex`
 * **Playlists** — `getPlaylists`, `getPlaylist`, `createPlaylist`,
   `updatePlaylist`, `deletePlaylist`
+* **Internet radio** — `getInternetRadioStations`,
+  `createInternetRadioStation`, `updateInternetRadioStation`,
+  `deleteInternetRadioStation` (per account, stored in SQLite)
 * **Similarity** — `getSimilarSongs`, `getSimilarSongs2`, plus the
   `sonicSimilarity` extension: `getSonicSimilarTracks`, `findSonicPath`
 * **Lyrics** — `getLyrics`, `getLyricsBySongId`
+* **Chat** — `getChatMessages`, `addChatMessage`
 
-`getBookmarks` answers with an empty list (playback positions are not stored
-yet), which is what clients expect when a user has none. `getAvatar` serves the
-application icon: accounts have no per-user images.
+Present because clients probe them, with these semantics:
+
+| Method | Soncore |
+|---|---|
+| `jukeboxControl` | `action=status`/`get` returns an idle `jukeboxStatus`; queue actions are refused (Soncore streams to the client) |
+| `getShares` | always empty; `createShare`/`updateShare`/`deleteShare` report "not supported" |
+| `getPodcasts`, `getNewestPodcasts` | empty; the podcast mutations and `getPodcastEpisode` report "not supported" |
+| `getVideos`, `getVideoInfo`, `getCaptions`, `hls` | nothing to serve; Soncore indexes audio (`getVideos` returns an empty list, the rest report "not supported") |
+| `getAvatar` | the embedded application icon; accounts have no per-user image |
+
+Every listed method answers with a Subsonic envelope. An unknown method returns
+error code 70 and is logged with the calling client, so holes in the surface are
+visible instead of silent.
 
 Plus `GET /healthz`.
 

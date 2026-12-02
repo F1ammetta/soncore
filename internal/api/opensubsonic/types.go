@@ -66,6 +66,14 @@ type Envelope struct {
 	SearchResult *SearchResult `json:"searchResult,omitempty" xml:"searchResult,omitempty"`
 	Bookmarks    *Bookmarks    `json:"bookmarks,omitempty" xml:"bookmarks,omitempty"`
 
+	JukeboxStatus         *JukeboxStatus         `json:"jukeboxStatus,omitempty" xml:"jukeboxStatus,omitempty"`
+	InternetRadioStations *InternetRadioStations `json:"internetRadioStations,omitempty" xml:"internetRadioStations,omitempty"`
+	Shares                *Shares                `json:"shares,omitempty" xml:"shares,omitempty"`
+	Podcasts              *Podcasts              `json:"podcasts,omitempty" xml:"podcasts,omitempty"`
+	NewestPodcasts        *NewestPodcasts        `json:"newestPodcasts,omitempty" xml:"newestPodcasts,omitempty"`
+	Videos                *Videos                `json:"videos,omitempty" xml:"videos,omitempty"`
+	ChatMessages          *ChatMessages          `json:"chatMessages,omitempty" xml:"chatMessages,omitempty"`
+
 	OpenSubsonicExtensions ExtensionList `json:"openSubsonicExtensions,omitempty" xml:"openSubsonicExtensions,omitempty"`
 }
 
@@ -480,4 +488,99 @@ type Bookmark struct {
 // an always-empty (but valid) list rather than an unknown-method error.
 type Bookmarks struct {
 	Items []Bookmark `json:"bookmark" xml:"bookmark"`
+}
+
+// JukeboxStatus is the payload of jukeboxControl. Soncore has no server-side
+// player, so the status is always idle; the shape lets clients probe support.
+type JukeboxStatus struct {
+	CurrentIndex int     `json:"currentIndex" xml:"currentIndex,attr"`
+	Playing      bool    `json:"playing" xml:"playing,attr"`
+	Gain         float64 `json:"gain" xml:"gain,attr"`
+	Position     int64   `json:"position,omitempty" xml:"position,attr,omitempty"`
+}
+
+// InternetRadioStation is one user-defined stream.
+type InternetRadioStation struct {
+	ID          string `json:"id" xml:"id,attr"`
+	Name        string `json:"name" xml:"name,attr"`
+	StreamURL   string `json:"streamUrl" xml:"streamUrl,attr"`
+	HomePageURL string `json:"homePageUrl,omitempty" xml:"homePageUrl,attr,omitempty"`
+}
+
+// InternetRadioStations wraps getInternetRadioStations.
+type InternetRadioStations struct {
+	Stations []InternetRadioStation `json:"internetRadioStation" xml:"internetRadioStation"`
+}
+
+// Share is one public link. Soncore does not create them yet, so getShares
+// always returns an empty list.
+type Share struct {
+	ID          string  `json:"id" xml:"id,attr"`
+	URL         string  `json:"url" xml:"url,attr"`
+	Description string  `json:"description,omitempty" xml:"description,attr,omitempty"`
+	Username    string  `json:"username,omitempty" xml:"username,attr,omitempty"`
+	Created     string  `json:"created" xml:"created,attr"`
+	Expires     string  `json:"expires,omitempty" xml:"expires,attr,omitempty"`
+	LastVisited string  `json:"lastVisited,omitempty" xml:"lastVisited,attr,omitempty"`
+	VisitCount  int     `json:"visitCount,omitempty" xml:"visitCount,attr,omitempty"`
+	Entries     []Child `json:"entry,omitempty" xml:"entry,omitempty"`
+}
+
+// Shares wraps getShares.
+type Shares struct {
+	Items []Share `json:"share" xml:"share"`
+}
+
+// PodcastChannel is one subscribed feed. Podcasts are not implemented; the
+// element exists so a client sees "none subscribed" instead of an error.
+type PodcastChannel struct {
+	ID               string           `json:"id" xml:"id,attr"`
+	URL              string           `json:"url" xml:"url,attr"`
+	Title            string           `json:"title,omitempty" xml:"title,attr,omitempty"`
+	Description      string           `json:"description,omitempty" xml:"description,attr,omitempty"`
+	CoverArt         string           `json:"coverArt,omitempty" xml:"coverArt,attr,omitempty"`
+	OriginalImageURL string           `json:"originalImageUrl,omitempty" xml:"originalImageUrl,attr,omitempty"`
+	Status           string           `json:"status" xml:"status,attr"`
+	ErrorMessage     string           `json:"errorMessage,omitempty" xml:"errorMessage,attr,omitempty"`
+	Episodes         []PodcastEpisode `json:"episode,omitempty" xml:"episode,omitempty"`
+}
+
+// PodcastEpisode is one episode of a channel.
+type PodcastEpisode struct {
+	ID          string `json:"id" xml:"id,attr"`
+	ChannelID   string `json:"channelId" xml:"channelId,attr"`
+	Title       string `json:"title,omitempty" xml:"title,attr,omitempty"`
+	Description string `json:"description,omitempty" xml:"description,attr,omitempty"`
+	PublishDate string `json:"publishDate,omitempty" xml:"publishDate,attr,omitempty"`
+	Status      string `json:"status" xml:"status,attr"`
+	StreamURL   string `json:"streamUrl,omitempty" xml:"streamUrl,attr,omitempty"`
+	CoverArt    string `json:"coverArt,omitempty" xml:"coverArt,attr,omitempty"`
+}
+
+// Podcasts wraps getPodcasts.
+type Podcasts struct {
+	Channels []PodcastChannel `json:"channel" xml:"channel"`
+}
+
+// NewestPodcasts wraps getNewestPodcasts.
+type NewestPodcasts struct {
+	Episodes []PodcastEpisode `json:"episode" xml:"episode"`
+}
+
+// Videos wraps getVideos. Soncore indexes audio only.
+type Videos struct {
+	Videos []Child `json:"video" xml:"video"`
+}
+
+// ChatMessage is one entry of the deprecated Subsonic chat. Time is Unix
+// milliseconds, as the spec requires.
+type ChatMessage struct {
+	Username string `json:"username" xml:"username,attr"`
+	Time     int64  `json:"time" xml:"time,attr"`
+	Message  string `json:"message" xml:"message,attr"`
+}
+
+// ChatMessages wraps getChatMessages.
+type ChatMessages struct {
+	Items []ChatMessage `json:"chatMessage" xml:"chatMessage"`
 }
