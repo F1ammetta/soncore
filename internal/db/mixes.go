@@ -298,7 +298,20 @@ func (d *DB) SaveRecommendation(ctx context.Context, rec Recommendation, trackID
 	now := time.Now().Unix()
 	playlistID := rec.PlaylistID
 	if playlistID == "" {
-		playlistID = uuid.NewString()
+		// Reuse the id this key had before, even if the playlist was deleted in
+		// the meantime. Clients import by id; a fresh id would create a copy.
+		remembered, ok, err := d.PlaylistIDFor(ctx, rec.UserID, rec.Kind, rec.Key)
+		if err != nil {
+			return "", err
+		}
+		if ok {
+			playlistID = remembered
+		} else {
+			playlistID = DeterministicPlaylistID(rec.UserID, rec.Kind, rec.Key)
+		}
+	}
+	if err := d.RememberPlaylistID(ctx, rec.UserID, rec.Kind, rec.Key, playlistID); err != nil {
+		return "", err
 	}
 	comment := rec.Comment
 	if comment == "" {

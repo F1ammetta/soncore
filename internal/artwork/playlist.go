@@ -35,7 +35,9 @@ func (c *Cache) PlaylistCover(ctx context.Context, key string, sources []CoverSo
 	if size <= 0 || size > 1200 {
 		size = 640
 	}
-	dst := filepath.Join(c.dir, fmt.Sprintf("pl_%s_%d.jpg", key, size))
+	// v2: the first composer left the last slot half-painted when fewer than
+	// four covers decoded. A new prefix avoids serving those stale images.
+	dst := filepath.Join(c.dir, fmt.Sprintf("pl2_%s_%d.jpg", key, size))
 	if st, err := os.Stat(dst); err == nil && st.Size() > 0 {
 		return dst, nil
 	}
@@ -83,9 +85,6 @@ func (c *Cache) loadTiles(ctx context.Context, sources []CoverSource, size int) 
 		sources = sources[:4]
 	}
 	tileSize := size / 2
-	if len(sources) == 1 {
-		tileSize = size
-	}
 
 	type result struct {
 		idx int
@@ -135,30 +134,24 @@ func (c *Cache) loadTiles(ctx context.Context, sources []CoverSource, size int) 
 }
 
 // compose lays the decoded covers out without stretching them.
+//
+// The canvas is always the same 2x2 grid. When fewer than four covers decoded
+// (a playlist can contain albums with no art) the available ones are cycled,
+// because the alternative — a slot with only the gradient — reads as a
+// rendering bug and looks broken in clients.
 func compose(dst *image.RGBA, tiles []image.Image, size int) {
-	half := size / 2
-	type slot struct{ x, y, w, h int }
-	var slots []slot
-	switch len(tiles) {
-	case 1:
-		slots = []slot{{0, 0, size, size}}
-	case 2:
-		slots = []slot{{0, 0, half, size}, {half, 0, size - half, size}}
-	case 3:
-		slots = []slot{{0, 0, half, half}, {0, half, half, size - half}, {half, 0, size - half, size}}
-	default:
-		slots = []slot{
-			{0, 0, half, half},
-			{half, 0, size - half, half},
-			{0, half, half, size - half},
-			{half, half, size - half, size - half},
-		}
+	if len(tiles) == 0 {
+		return
 	}
-
-	for i, img := range tiles {
-		if i >= len(slots) {
-			break
-		}
+	half := size / 2
+	slots := [4]struct{ x, y, w, h int }{
+		{0, 0, half, half},
+		{half, 0, size - half, half},
+		{0, half, half, size - half},
+		{half, half, size - half, size - half},
+	}
+	for i := 0; i < 4; i++ {
+		img := tiles[i%len(tiles)]
 		s := slots[i]
 		src := img.Bounds()
 		// Centre-crop to the slot aspect instead of squashing.

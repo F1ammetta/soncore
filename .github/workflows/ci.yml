@@ -23,8 +23,8 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - name: ffmpeg (preinstalled; install only if missing)
-        run: command -v ffmpeg >/dev/null || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+      # No Go test shells out to ffmpeg; the runner image does not ship it any
+      # more, and apt-get update was the flakiest step in CI.
       - run: make vet
       - run: make test
 

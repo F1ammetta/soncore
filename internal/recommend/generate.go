@@ -176,9 +176,6 @@ func Generate(ctx context.Context, d *db.DB, opt Options) ([]Generated, error) {
 	var out []Generated
 
 	usedNames := map[string]bool{}
-	// Tag-backed genre anchors are created later; reserve their names so a
-	// fuzzy cluster label cannot shadow a precise one.
-	reserved := reservedAnchorNames(genreMembers, genreLabel, taste, opt)
 
 	// ---------------------------------------------------------------- clusters
 	weights := make(map[string]float64, len(ids))
@@ -188,7 +185,7 @@ func Generate(ctx context.Context, d *db.DB, opt Options) ([]Generated, error) {
 	co := buildCoListen(ctx, d, opt.UserID, byID, opt.now())
 	played := tasteSeeds(taste, ids)
 	out = append(out, buildClusters(ids, embeddings, weights, taste, byID, features,
-		played, clusters, size, usedNames, reserved, co)...)
+		played, clusters, size, usedNames, co)...)
 
 	// ------------------------------------------------------------- rediscover
 	var forgotten []string
@@ -800,13 +797,13 @@ func buildClusters(
 	features map[string]db.AudioFeatures,
 	played []string,
 	clusters, size int,
-	used, reserved map[string]bool,
+	used map[string]bool,
 	co *coListen,
 ) []Generated {
 	if len(played) >= minTastePlays {
-		return tasteClusters(ids, embeddings, weights, taste, byID, features, played, clusters, size, used, reserved, co)
+		return tasteClusters(ids, embeddings, weights, taste, byID, features, played, clusters, size, used, co)
 	}
-	return libraryClusters(ids, embeddings, weights, taste, byID, features, played, clusters, size, used, reserved)
+	return libraryClusters(ids, embeddings, weights, taste, byID, features, played, clusters, size, used)
 }
 
 const (
@@ -828,7 +825,7 @@ func tasteClusters(
 	features map[string]db.AudioFeatures,
 	played []string,
 	clusters, size int,
-	used, reserved map[string]bool,
+	used map[string]bool,
 	co *coListen,
 ) []Generated {
 	// Two plays per cluster at most: splitting five tracks into three regions
@@ -880,13 +877,19 @@ func tasteClusters(
 		if overlapsAny(ordered, out, maxOverlap) {
 			continue
 		}
-		name := pickName(ordered, byID, features, used, reserved)
+		// Stable slot name: clients key imported playlists by name, so a
+		// rename looks like a new playlist and leaves the old copy behind.
+		// The descriptive label moves to the reason, which can change freely.
+		descriptor := strings.TrimPrefix(pickName(ordered, byID, features,
+			map[string]bool{}, map[string]bool{}), "For You · ")
+		name := fmt.Sprintf("For You · Mix %d", len(out)+1)
+		used[strings.ToLower(name)] = true
 		out = append(out, Generated{
 			Kind:     "cluster",
 			Key:      fmt.Sprintf("cluster-%d", len(out)+1),
 			Name:     name,
 			TrackIDs: ordered,
-			Reason:   seedReason(seeds, byID),
+			Reason:   clusterReason(descriptor, seeds, byID),
 		})
 	}
 	return out
@@ -903,7 +906,7 @@ func libraryClusters(
 	features map[string]db.AudioFeatures,
 	played []string,
 	clusters, size int,
-	used, reserved map[string]bool,
+	used map[string]bool,
 ) []Generated {
 	clusterPool := ids
 	if len(played) > 0 {
@@ -932,13 +935,16 @@ func libraryClusters(
 			continue
 		}
 		ordered = narrativeOrder(ordered, features)
-		name := pickName(ordered, byID, features, used, reserved)
+		descriptor := strings.TrimPrefix(pickName(ordered, byID, features,
+			map[string]bool{}, map[string]bool{}), "For You · ")
+		name := fmt.Sprintf("For You · Mix %d", len(out)+1)
+		used[strings.ToLower(name)] = true
 		out = append(out, Generated{
 			Kind:     "cluster",
-			Key:      fmt.Sprintf("cluster-%d", c+1),
+			Key:      fmt.Sprintf("cluster-%d", len(out)+1),
 			Name:     name,
 			TrackIDs: ordered,
-			Reason:   clusterReason(ordered, taste, byID),
+			Reason:   clusterReason(descriptor, played, byID),
 		})
 	}
 	return out
@@ -1098,33 +1104,33 @@ func suppressedSet(taste map[string]db.TrackTaste) map[string]bool {
 	return out
 }
 
-// clusterReason explains a cluster in one sentence, using the tracks the
-// listener will actually see.
-func clusterReason(trackIDs []string, taste map[string]db.TrackTaste, byID map[string]db.Track) string {
+// clusterReason explains a cluster in one sentence. The descriptive label
+// (genre/artist/mood) lives here rather than in the name, because names must
+// stay stable across refreshes while the reason is free to change.
+func clusterReason(descriptor string, seeds []string, byID map[string]db.Track) string {
 	var artists []string
 	seen := map[string]bool{}
-	played := 0
-	for _, id := range trackIDs {
-		if taste[id].Plays == 0 {
+	for _, id := range seeds {
+		name := byID[id].ArtistName
+		if name == "" || seen[name] {
 			continue
 		}
-		played++
-		name := byID[id].ArtistName
-		if name != "" && !seen[name] && len(artists) < 2 {
-			seen[name] = true
-			artists = append(artists, name)
+		seen[name] = true
+		artists = append(artists, name)
+		if len(artists) == 2 {
+			break
 		}
 	}
 	switch len(artists) {
 	case 1:
-		return fmt.Sprintf("Because you played %s — this sits right next to it.", artists[0])
+		return descriptor + ". Built around " + artists[0] + ", which you have been playing."
 	case 2:
-		return fmt.Sprintf("Because you played %s and %s, plus what sits next to them.", artists[0], artists[1])
+		return descriptor + ". Built around " + artists[0] + " and " + artists[1] + ", which you have been playing."
 	}
-	if played > 0 {
-		return "Built from what you have been playing lately."
+	if descriptor != "" {
+		return descriptor + ". A corner of your library you have not explored yet."
 	}
-	return "A corner of your library you have not explored yet."
+	return "Built from what you have been playing lately."
 }
 
 // tasteSeeds returns the tracks the user has played, most recent first and
@@ -1429,23 +1435,6 @@ func capPerArtist(ranked []string, byID map[string]db.Track) []string {
 		}
 		seen[artist]++
 		out = append(out, id)
-	}
-	return out
-}
-
-// reservedAnchorNames lists the names a tag-backed genre anchor will claim.
-func reservedAnchorNames(genreMembers map[string][]string, genreLabel map[string]string, taste map[string]db.TrackTaste, opt Options) map[string]bool {
-	out := map[string]bool{}
-	reserved := 0
-	for _, g := range rankGenres(genreMembers, taste) {
-		if reserved >= maxGenreAnchors {
-			break
-		}
-		if g.n < opt.minGenreTracks() {
-			continue
-		}
-		out[strings.ToLower("For You · "+genreLabel[g.key])] = true
-		reserved++
 	}
 	return out
 }

@@ -1427,3 +1427,69 @@ ONNX conversion), updated independently of the code.
   limit forces a release asset or LFS.
 * Before publishing binaries, add third-party notices (ONNX Runtime is MIT and
   is statically linked; Symphonia is MPL-2.0; SQLite is public domain).
+
+---
+
+## ADR-051 — Generated playlist ids survive deletion
+
+**Status:** Accepted
+
+**Context.** Recommendation keys are not permanent: a preset drops out when taste
+ordering changes, a cluster is deduped for a refresh, `Fresh` needs enough
+unplayed tracks, an anchor needs a tag threshold. When a key disappeared the
+row and its playlist were deleted (correct — it must not keep being served),
+but when the key returned it was saved with a **new random UUID**. Clients
+import server playlists by id, so every return became another imported playlist
+and the old copy stayed behind. Over a few taste changes a user saw several
+"For You · …" copies, each a different temporal state.
+
+**Decision.**
+
+* `recommendation_playlist_ids (user_id, kind, key) → playlist_id` remembers the
+  id independently of the recommendation row and the playlist. Deleting a
+  generated playlist does **not** delete the mapping.
+* `SaveRecommendation` resolves an id in this order: the existing row, the
+  mapping, then a deterministic UUIDv5 (`soncore:recommendation:<user>:<kind>:<key>`).
+  The mapping is written on every save, which also seeds the random ids of
+  playlists created before this change.
+* Playlists are still deleted when their key disappears: the client stops being
+  served stale contents, and a later return updates the same imported playlist.
+
+**Consequences.**
+
+* A key can vanish and return indefinitely without creating a second playlist
+  in Symfonium or any other client that keyed on the id.
+* Copies already imported before this fix are not removed by the server; the
+  user deletes those once.
+* The mapping is bounded by the number of possible keys (clusters, tags,
+  presets, fresh/rediscover/repeat) and cascades with the user.
+
+---
+
+## ADR-052 — Cluster names are stable slots, the description moves to the reason
+
+**Status:** Accepted
+
+**Context.** Symfonium's importer treats playlists as duplicates by **name**
+(“skip an import when a local playlist already has the same name”), and the old
+cluster namer was content-derived: `Driving Uptempo` → `Pop & K-Pop` →
+`Hip-Hop & Pop` as taste moved. Each rename could be imported as a new
+playlist while the previous name stayed behind; only the newest copy carried
+`readonly`, because it was the only one still backed by the server's current
+row. The user saw several temporal copies of the same mix.
+
+**Decision.** Cluster playlists keep the slot name `For You · Mix 1..N` for as
+long as the slot exists. The descriptive label (genre / artist / tag pair /
+mood) and the artists the mix was built around move into the reason line, which
+is free to change every refresh. Genre anchors and semantic presets keep their
+tag/prompt names, which are already stable. Together with ADR-051's remembered
+ids, a key can change contents, disappear and return without producing a new
+playlist in a name-keyed client.
+
+**Consequences.**
+
+* Mix lists are less descriptive at a glance; the reason line carries the
+  content ("K-Pop & Pop. Built around IVE and NMIXX…").
+* Copies imported before this change are client-local and are not removed by
+  the server; the user deletes them once.
+* Clients that match by id are unaffected by the rename.
