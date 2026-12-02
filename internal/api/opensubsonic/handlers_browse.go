@@ -83,7 +83,7 @@ func (h *Handler) getAlbum(w http.ResponseWriter, r *http.Request, _ *auth.Princ
 		h.fail(w, r, err)
 		return
 	}
-	out := &AlbumWithSongs{AlbumID3: toAlbum(*album)}
+	out := &AlbumWithSongs{AlbumID3: toAlbum(*album), Songs: make([]Child, 0, len(tracks))}
 	for _, t := range tracks {
 		out.Songs = append(out.Songs, toChild(t))
 	}
@@ -119,7 +119,7 @@ func (h *Handler) getMusicDirectory(w http.ResponseWriter, r *http.Request, _ *a
 			h.fail(w, r, err)
 			return
 		}
-		dir := &Directory{ID: "1", Name: "Music"}
+		dir := &Directory{ID: "1", Name: "Music", Title: "Music", IsDir: true}
 		for _, a := range artists {
 			dir.Children = append(dir.Children, Child{
 				ID:       a.ID,

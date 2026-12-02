@@ -63,6 +63,9 @@ func toAlbum(a db.Album) AlbumID3 {
 		Genre:     a.Genre,
 		IsDir:     true,
 		Parent:    a.ArtistID,
+		Title:     a.Name,
+		Album:     a.ArtistName,
+		Song:      []Child{},
 		Artists:   SimpleArtists{{ID: a.ArtistID, Name: a.ArtistName}},
 	}
 }

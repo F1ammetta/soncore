@@ -255,28 +255,33 @@ type ArtistID3 struct {
 
 // AlbumID3 is the modern album representation.
 type AlbumID3 struct {
-	ID        string        `json:"id" xml:"id,attr"`
-	Name      string        `json:"name" xml:"name,attr"`
-	Artist    string        `json:"artist,omitempty" xml:"artist,attr,omitempty"`
-	ArtistID  string        `json:"artistId,omitempty" xml:"artistId,attr,omitempty"`
-	CoverArt  string        `json:"coverArt,omitempty" xml:"coverArt,attr,omitempty"`
-	SongCount int           `json:"songCount" xml:"songCount,attr"`
-	Duration  int           `json:"duration" xml:"duration,attr"`
-	PlayCount int64         `json:"playCount,omitempty" xml:"playCount,attr,omitempty"`
-	Created   string        `json:"created" xml:"created,attr"`
-	Starred   string        `json:"starred,omitempty" xml:"starred,attr,omitempty"`
-	Year      int           `json:"year,omitempty" xml:"year,attr,omitempty"`
-	Genre     string        `json:"genre,omitempty" xml:"genre,attr,omitempty"`
-	IsDir     bool          `json:"isDir,omitempty" xml:"isDir,attr,omitempty"`
-	IsVideo   bool          `json:"isVideo" xml:"isVideo,attr"`
-	Parent    string        `json:"parent,omitempty" xml:"parent,attr,omitempty"`
-	Artists   SimpleArtists `json:"artists,omitempty" xml:"artists,omitempty"`
+	ID        string `json:"id" xml:"id,attr"`
+	Name      string `json:"name" xml:"name,attr"`
+	Artist    string `json:"artist,omitempty" xml:"artist,attr,omitempty"`
+	ArtistID  string `json:"artistId,omitempty" xml:"artistId,attr,omitempty"`
+	CoverArt  string `json:"coverArt,omitempty" xml:"coverArt,attr,omitempty"`
+	SongCount int    `json:"songCount" xml:"songCount,attr"`
+	Duration  int    `json:"duration" xml:"duration,attr"`
+	PlayCount int64  `json:"playCount,omitempty" xml:"playCount,attr,omitempty"`
+	Created   string `json:"created" xml:"created,attr"`
+	Starred   string `json:"starred,omitempty" xml:"starred,attr,omitempty"`
+	Year      int    `json:"year,omitempty" xml:"year,attr,omitempty"`
+	Genre     string `json:"genre,omitempty" xml:"genre,attr,omitempty"`
+	// Title and Album repeat Name and Artist: the spec names these fields
+	// name/artist, but some clients also read title/album on album payloads.
+	Title   string        `json:"title,omitempty" xml:"title,attr,omitempty"`
+	Album   string        `json:"album,omitempty" xml:"album,attr,omitempty"`
+	Song    []Child       `json:"song" xml:"song"`
+	IsDir   bool          `json:"isDir,omitempty" xml:"isDir,attr,omitempty"`
+	IsVideo bool          `json:"isVideo" xml:"isVideo,attr"`
+	Parent  string        `json:"parent,omitempty" xml:"parent,attr,omitempty"`
+	Artists SimpleArtists `json:"artists,omitempty" xml:"artists,omitempty"`
 }
 
 // AlbumWithSongs adds the track list for getAlbum.
 type AlbumWithSongs struct {
 	AlbumID3
-	Songs []Child `json:"song,omitempty" xml:"song,omitempty"`
+	Songs []Child `json:"song" xml:"song"`
 }
 
 // Child is a song / directory child.
@@ -338,6 +343,8 @@ type Directory struct {
 	ID       string  `json:"id" xml:"id,attr"`
 	Parent   string  `json:"parent,omitempty" xml:"parent,attr,omitempty"`
 	Name     string  `json:"name" xml:"name,attr"`
+	Title    string  `json:"title,omitempty" xml:"title,attr,omitempty"`
+	IsDir    bool    `json:"isDir" xml:"isDir,attr"`
 	Starred  string  `json:"starred,omitempty" xml:"starred,attr,omitempty"`
 	Children []Child `json:"child,omitempty" xml:"child,omitempty"`
 }
@@ -440,8 +447,11 @@ type Playlist struct {
 	// published mixes); clients should hide edit actions.
 	Readonly bool `json:"readonly,omitempty" xml:"readonly,attr,omitempty"`
 	// ValidUntil tells a client when the contents may have changed.
-	ValidUntil string  `json:"validUntil,omitempty" xml:"validUntil,attr,omitempty"`
-	Entries    []Child `json:"entry,omitempty" xml:"entry,omitempty"`
+	ValidUntil string `json:"validUntil,omitempty" xml:"validUntil,attr,omitempty"`
+	// Public is required by the OpenSubsonic playlist payload.
+	Public bool `json:"public" xml:"public,attr"`
+
+	Entries []Child `json:"entry,omitempty" xml:"entry,omitempty"`
 }
 
 // Lyrics is the legacy getLyrics payload.
@@ -460,7 +470,7 @@ type LyricsList struct {
 type StructuredLyrics struct {
 	DisplayArtist string `json:"displayArtist,omitempty" xml:"displayArtist,attr,omitempty"`
 	DisplayTitle  string `json:"displayTitle,omitempty" xml:"displayTitle,attr,omitempty"`
-	Lang          string `json:"lang,omitempty" xml:"lang,attr,omitempty"`
+	Lang          string `json:"lang" xml:"lang,attr"`
 	Synced        bool   `json:"synced" xml:"synced,attr"`
 	Offset        int64  `json:"offset,omitempty" xml:"offset,attr,omitempty"`
 	Lines         []Line `json:"line,omitempty" xml:"line,omitempty"`

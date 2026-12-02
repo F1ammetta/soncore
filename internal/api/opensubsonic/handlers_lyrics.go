@@ -29,11 +29,18 @@ func (h *Handler) getLyricsBySongId(w http.ResponseWriter, r *http.Request, _ *a
 			h.Log.Debug("lyrics lookup", "track", track.ID, "err", err)
 		}
 		if res != nil {
+			// `lang` is required by the spec; when the source does not say
+			// which language the lines are, ISO 639-2 "und" is the honest
+			// answer and keeps strict clients happy.
+			lang := res.Language
+			if lang == "" {
+				lang = "und"
+			}
 			doc := StructuredLyrics{
 				DisplayArtist: track.ArtistName,
 				DisplayTitle:  track.Title,
 				Synced:        res.Synced,
-				Lang:          res.Language,
+				Lang:          lang,
 			}
 			for _, l := range res.Lines {
 				doc.Lines = append(doc.Lines, Line{Start: l.StartMS, Value: l.Text})
