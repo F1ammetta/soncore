@@ -181,8 +181,8 @@ theme, 1440px wide, PNG, no browser chrome.
 
 ## 5. Assets
 
-- Logo: `assets/logo.svg` (placeholder ships in the repo; `make logo`
-  regenerates favicons/PWA icons).
+- Logo: `assets/logo.png` wrapped by `assets/logo.svg`; `make logo` regenerates
+  the app icons, the site assets and the OG image.
 - Diagram: simple SVG, same palette (`#0d1117`, `#2dd4bf`, `#c9d1d9`).
 - Screenshots as above.
 
