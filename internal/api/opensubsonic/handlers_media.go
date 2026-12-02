@@ -47,6 +47,12 @@ func (h *Handler) serveAudio(w http.ResponseWriter, r *http.Request, q params, a
 	sourceSuffix := suffixFor(track.FilePath)
 	wantTranscode := format != "" && format != sourceSuffix
 
+	// The player's own parameters are the only view the server has into a
+	// "nothing plays" report: log them at debug level.
+	h.Log.Debug("stream request", "id", track.ID, "suffix", sourceSuffix,
+		"format", format, "max_bit_rate", q.str("maxBitRate", ""),
+		"range", r.Header.Get("Range"), "client", q.str("c", ""))
+
 	if wantTranscode {
 		h.streamTranscoded(w, r, track, format, q.int("maxBitRate", 0), q.int64("offset", 0))
 		return
