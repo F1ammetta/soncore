@@ -508,6 +508,15 @@ Two unrelated bugs found on the way, both fixed:
 Note: the `auth failed` lines at 00:26/00:29 came from a stale Symfonium
 profile sending `u=test&p=test`, not from the account being tested.
 
+### Fixed: duplicate generated playlists in clients
+
+* Recommendation keys can disappear for a refresh (preset gating, cluster
+  dedupe, thresholds). The return used to mint a new random playlist id, so
+  clients imported another copy each time. `recommendation_playlist_ids` now
+  remembers the id per `(user, kind, key)` even across deletion, falling back to
+  a deterministic UUIDv5 for keys never seen. Tests cover delete/recreate and
+  legacy random ids.
+
 ### Done: cover art fallback and Last.fm scrobbling
 
 * Folder art lookup is case-insensitive; missing albums fall back to Deezer
