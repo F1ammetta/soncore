@@ -351,9 +351,11 @@ viable for large libraries. Options:
 **Shipped:** `internal/explore` does a deterministic PCA-2 with robust
 2nd–98th-percentile scaling, reports explained variance, labels each axis with
 the descriptor it correlates with, and clusters the full vectors with k-means.
-The canvas draws alpha-accumulated points at low zoom (cluster hulls and region
-labels), individual points and track labels at high zoom, seed→neighbour lines
-in the map's own space, and a full list fallback. The panel is a column on
+The canvas draws alpha-accumulated points at low zoom, with a label and colour
+dot for every cluster and hull outlines on the largest few (drawing every hull
+turns the embedding view into crossing lines). High zoom shows individual
+points and track labels; seed→neighbour lines use the map's own space, and a
+full list fallback remains. The panel is a column on
 desktop and a compact card on phones; it never covers the map.
 
 PCA-2 is still a lossy shadow of an anisotropic 512-d space. Seeded UMAP,

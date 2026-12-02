@@ -525,13 +525,16 @@
 
     const showRegions = colour === 'cluster' && zoom < 2.6
     const groups = showRegions ? clusterGroups() : []
+    // Hulls are only useful where the regions are compact; drawing every hull
+    // turns the embedding view into crossing lines. Labels, below, mark every
+    // cluster instead.
     if (showRegions) drawClusterHulls(ctx, groups.slice(0, width < 640 ? 2 : 3))
 
     drawPoints(ctx)
     drawNeighbourLines(ctx)
     drawFocus(ctx)
     if (!lowZoom) drawTrackLabels(ctx)
-    if (showRegions) drawClusterLabels(ctx, groups.slice(0, width < 640 ? 3 : 5))
+    if (showRegions) drawClusterLabels(ctx, groups)
     if (hover) drawHoverRing(ctx, hover)
   }
 
@@ -567,8 +570,8 @@
     // Below the zoom threshold, alpha accumulation reads as density: single
     // points stay faint, while a cluster of overlapping points becomes solid.
     // Above it, the points are far enough apart to draw at full strength.
-    const baseAlpha = focusActive ? (lowZoom ? 0.08 : 0.12) : lowZoom ? 0.32 : 0.55
-    const matchAlpha = focusActive ? (lowZoom ? 0.12 : 0.18) : lowZoom ? 0.85 : 0.9
+    const baseAlpha = focusActive ? (lowZoom ? 0.16 : 0.18) : lowZoom ? 0.32 : 0.55
+    const matchAlpha = focusActive ? (lowZoom ? 0.22 : 0.25) : lowZoom ? 0.85 : 0.9
     // Two passes so search matches sit above the unfiltered cloud without
     // allocating a second array.
     for (const p of data.points) {
@@ -725,10 +728,10 @@
       ctx.moveTo(hull[0][0], hull[0][1])
       for (let i = 1; i < hull.length; i++) ctx.lineTo(hull[i][0], hull[i][1])
       ctx.closePath()
-      ctx.globalAlpha = 0.045
+      ctx.globalAlpha = 0.035
       ctx.fillStyle = clusterColour(group.id)
       ctx.fill()
-      ctx.globalAlpha = 0.22
+      ctx.globalAlpha = 0.2
       ctx.strokeStyle = clusterColour(group.id)
       ctx.lineWidth = 1
       ctx.stroke()
@@ -745,6 +748,8 @@
     ctx.font = '600 12px ui-sans-serif, system-ui, sans-serif'
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
+    const maxLabels = width < 640 ? 5 : groups.length
+    let drawn = 0
     for (const group of groups) {
       if (group.points.length < 3) continue
       let sx = 0
@@ -756,20 +761,44 @@
       }
       sx /= group.points.length
       sy /= group.points.length
-      if (sx < 40 || sx > width - 40 || sy < 20 || sy > height - 20) continue
-      const cluster = data.clusters.find((c) => c.id === group.id)
-      const raw = cluster?.label ?? `Cluster ${group.id + 1}`
-      const label = raw.length > (width < 640 ? 22 : 42) ? `${raw.slice(0, width < 640 ? 21 : 41)}…` : raw
+      if (sx < 8 || sx > width - 8 || sy < 8 || sy > height - 8) continue
+
+      const raw = data.clusters.find((c) => c.id === group.id)?.label ?? `Cluster ${group.id + 1}`
+      const maxChars = width < 640 ? 18 : 42
+      const label = raw.length > maxChars ? `${raw.slice(0, maxChars - 1)}…` : raw
       const w = ctx.measureText(label).width
+
+      // Every cluster gets a marker, even when its text does not fit.
+      const canLabel =
+        drawn < maxLabels &&
+        sx - w / 2 - 9 >= 4 &&
+        sx + w / 2 <= width - 4 &&
+        !placed.some((q) =>
+          overlaps({ x: sx - w / 2 - 5, y: sy - 8, w: w + 10, h: 16 }, q),
+        )
+      if (!canLabel) {
+        ctx.globalAlpha = 1
+        ctx.beginPath()
+        ctx.arc(sx, sy, 4, 0, Math.PI * 2)
+        ctx.fillStyle = clusterColour(group.id)
+        ctx.fill()
+        continue
+      }
+
       const box = { x: sx - w / 2 - 5, y: sy - 8, w: w + 10, h: 16 }
-      if (placed.some((q) => overlaps(box, q))) continue
       placed.push(box)
+      const dotX = sx - w / 2 - 9
       ctx.globalAlpha = 1
+      ctx.beginPath()
+      ctx.arc(dotX, sy, 3.5, 0, Math.PI * 2)
+      ctx.fillStyle = clusterColour(group.id)
+      ctx.fill()
       ctx.lineWidth = 3
       ctx.strokeStyle = 'rgba(13,17,23,0.8)'
       ctx.strokeText(label, sx, sy)
-      ctx.fillStyle = 'rgba(230,237,243,0.75)'
+      ctx.fillStyle = 'rgba(230,237,243,0.8)'
       ctx.fillText(label, sx, sy)
+      drawn++
     }
     ctx.textAlign = 'start'
     ctx.textBaseline = 'alphabetic'
