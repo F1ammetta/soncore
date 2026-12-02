@@ -95,6 +95,11 @@ func (h *Handler) reportPlayback(w http.ResponseWriter, r *http.Request, p *auth
 	}
 	positionMS := q.int64("positionMs", 0)
 	state := q.str("state", "playing")
+	// The report cadence is the only server-side view into a client's player
+	// state; it is how a "nothing plays" report gets diagnosed.
+	h.Log.Debug("playback report", "media", id, "state", state,
+		"position_ms", positionMS, "rate", q.str("playbackRate", ""),
+		"client", q.str("c", ""))
 
 	if state == "stopped" {
 		counted, err := h.DB.RecordScrobbleCounted(r.Context(), uuid.NewString(), p.User.ID, id,
