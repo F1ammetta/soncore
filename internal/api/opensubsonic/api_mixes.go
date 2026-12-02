@@ -16,8 +16,11 @@ import (
 
 // mixInput is the editable surface of a smart mix.
 type mixInput struct {
-	Name                string   `json:"name"`
-	PromptText          string   `json:"promptText"`
+	Name string `json:"name"`
+	// PromptText is a pointer so a PATCH that omits it keeps the stored prompt.
+	// A plain string decodes an absent field to "", which silently wiped the
+	// prompt every time the editor saved a name or a filter.
+	PromptText          *string  `json:"promptText"`
 	SeedArtistIDs       []string `json:"seedArtistIds"`
 	IncludeArtistIDs    []string `json:"includeArtistIds"`
 	EnergyMin           *float64 `json:"energyMin"`
@@ -71,7 +74,7 @@ func (h *Handler) apiCreateMix(w http.ResponseWriter, r *http.Request) {
 		ID:                  db.NewID("m"),
 		UserID:              userID(r.Context()),
 		Name:                strings.TrimSpace(in.Name),
-		PromptText:          in.PromptText,
+		PromptText:          derefString(in.PromptText, ""),
 		SeedArtistIDs:       in.SeedArtistIDs,
 		IncludeArtistIDs:    in.IncludeArtistIDs,
 		EnergyMin:           in.EnergyMin,
@@ -140,7 +143,9 @@ func (h *Handler) apiUpdateMix(w http.ResponseWriter, r *http.Request) {
 	if strings.TrimSpace(in.Name) != "" {
 		existing.Name = strings.TrimSpace(in.Name)
 	}
-	existing.PromptText = in.PromptText
+	if in.PromptText != nil {
+		existing.PromptText = *in.PromptText
+	}
 	if in.SeedArtistIDs != nil {
 		existing.SeedArtistIDs = in.SeedArtistIDs
 	}
@@ -229,6 +234,13 @@ func (h *Handler) apiVibeQuery(w http.ResponseWriter, r *http.Request) {
 }
 
 func deref(v *float64, def float64) float64 {
+	if v == nil {
+		return def
+	}
+	return *v
+}
+
+func derefString(v *string, def string) string {
 	if v == nil {
 		return def
 	}

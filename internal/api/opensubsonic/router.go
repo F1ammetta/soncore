@@ -224,6 +224,9 @@ func (h *Handler) Routes() http.Handler {
 			pr.Post("/scrobblers/lastfm/complete", h.apiScrobblerComplete)
 			pr.Delete("/scrobblers/lastfm", h.apiScrobblerDisconnect)
 
+			pr.Get("/scan", h.apiScan)
+			pr.Post("/scan", h.apiScan)
+
 			pr.Get("/stats", h.apiStats)
 			pr.Get("/history", h.apiHistory)
 			pr.Get("/recommendations", h.apiListRecommendations)
@@ -294,6 +297,15 @@ func (h *Handler) requireSession(next http.Handler) http.Handler {
 			if !strings.HasPrefix(ct, "application/json") && !strings.HasPrefix(ct, "image/") {
 				writeJSON(w, http.StatusUnsupportedMediaType, map[string]string{"error": "expected application/json"})
 				return
+			}
+		case http.MethodDelete:
+			// A DELETE with a body is a mutation like the others; one without a
+			// body cannot be sent by a cross-site form at all.
+			if r.ContentLength > 0 {
+				if ct := r.Header.Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
+					writeJSON(w, http.StatusUnsupportedMediaType, map[string]string{"error": "expected application/json"})
+					return
+				}
 			}
 		}
 
