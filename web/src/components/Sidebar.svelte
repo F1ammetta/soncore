@@ -92,16 +92,6 @@
         class="rounded px-1.5 py-1 text-xs text-ink-faint hover:bg-surface-2 hover:text-ink"
       >Sign out</button>
     </div>
-    <button
-      type="button"
-      onclick={onlogout}
-      class="mx-auto grid h-8 w-8 place-items-center rounded text-ink-faint hover:bg-surface-2 hover:text-ink lg:hidden"
-      title="Sign out"
-      aria-label="Sign out"
-    >
-      <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-        <path d="M15 12H4m0 0 3-3m-3 3 3 3m5-9h6v12h-6" />
-      </svg>
-    </button>
+    <p class="px-1.5 text-[11px] text-ink-dim lg:hidden">Sign out in Settings</p>
   </div>
 </aside>

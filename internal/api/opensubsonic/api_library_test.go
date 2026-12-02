@@ -160,3 +160,42 @@ func TestScanEndpoint(t *testing.T) {
 		t.Fatalf("POST /api/scan: %d %s", code, raw)
 	}
 }
+
+// Library cards ask getCoverArt for whatever id the payload carries. Both the
+// album and the artist row must publish something resolvable, or every card
+// renders as an empty tile.
+func TestLibraryPayloadsCarryCoverIDs(t *testing.T) {
+	e := newTestEnv(t)
+	cookie := e.login(t)
+	ctx := context.Background()
+
+	if err := e.db.UpsertArtist(ctx, "rcover", "Ado", "Ado"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.db.UpsertAlbum(ctx, "acover", "rcover", "Kyougen", "Kyougen", 2024, "Pop", ""); err != nil {
+		t.Fatal(err)
+	}
+
+	code, raw := e.apiDo(t, http.MethodGet, "/api/library/albums", cookie, nil)
+	if code != http.StatusOK {
+		t.Fatalf("albums: %d %s", code, raw)
+	}
+	albums, _ := decodeMap(t, raw)["albums"].([]any)
+	if len(albums) != 1 {
+		t.Fatalf("albums = %v", albums)
+	}
+	album, _ := albums[0].(map[string]any)
+	if album["coverArt"] != "acover" {
+		t.Errorf("album coverArt = %v, want the album id", album["coverArt"])
+	}
+
+	code, raw = e.apiDo(t, http.MethodGet, "/api/library/artists", cookie, nil)
+	if code != http.StatusOK {
+		t.Fatalf("artists: %d %s", code, raw)
+	}
+	artists, _ := decodeMap(t, raw)["artists"].([]any)
+	artist, _ := artists[0].(map[string]any)
+	if artist["coverArt"] != "rcover" {
+		t.Errorf("artist coverArt = %v, want the artist id", artist["coverArt"])
+	}
+}

@@ -6,6 +6,8 @@
   import { player, type Quality } from '../lib/player.svelte'
   import { toast } from '../lib/toast.svelte'
 
+  let { username, onlogout }: { username: string; onlogout: () => void } = $props()
+
   let stats = $state<Stats | null>(null)
   let scan = $state<ScanStatus | null>(null)
   let version = $state('')
@@ -76,6 +78,20 @@
   {/if}
 
   <div class="space-y-8">
+    <section aria-labelledby="account-heading" class="rounded-2xl border border-line bg-surface-1/60 p-4">
+      <h2 id="account-heading" class="mb-3 text-sm font-medium text-ink">Account</h2>
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <p class="text-sm text-ink-dim">
+          Signed in as <span class="font-mono text-xs text-ink">{username}</span>
+        </p>
+        <button
+          type="button"
+          onclick={onlogout}
+          class="rounded-lg border border-line px-3 py-1.5 text-xs text-ink-dim hover:border-red-500/40 hover:text-red-300"
+        >Sign out</button>
+      </div>
+    </section>
+
     <section aria-labelledby="library-heading" class="rounded-2xl border border-line bg-surface-1/60 p-4">
       <div class="mb-3 flex items-center justify-between gap-2">
         <h2 id="library-heading" class="text-sm font-medium text-ink">Library and indexer</h2>
