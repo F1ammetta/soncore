@@ -584,11 +584,20 @@ power iterations over the active space (CLAP embeddings when present, the
 22-d acoustic vectors otherwise). The projection is deterministic — fixed
 start vector, fixed iteration count, canonical sign, tracks sorted by id — so
 the map does not move between page loads or restarts. Centring then deflating
-the first component keeps the axes orthogonal; each axis is scaled by its
-maximum absolute value so outliers do not squash the cloud. The result is
-cached for 15 minutes per space (`?refresh=1` bypasses it) and the UI draws it
-on a canvas with pan/zoom, genre/energy/key colouring, a text filter,
-neighbour highlighting and a list view.
+the first component keeps the axes orthogonal. Each axis is scaled by its
+2nd–98th percentile (outliers clamp to the border) so the dense core gets the
+canvas, and the response reports the variance explained by PC1/PC2 plus the
+analysed feature each axis correlates with most strongly.
+
+Clusters are computed by deterministic k-means on the **full** vectors, not the
+2D shadow; their labels come from the most common genre (with a second genre or
+artist when two regions would otherwise share a name). The UI draws low zoom as
+alpha-accumulated points with cluster hulls and region labels, and high zoom as
+individual points with track labels. Neighbours are requested for the map's
+own space (an acoustic map must not paint CLAP neighbours on it) and drawn as
+seed→neighbour lines. The map also has a text filter, a full list fallback,
+fit/focus controls, and keyboard pan/zoom/select. The result is cached for
+15 minutes per space (`?refresh=1` bypasses it).
 
 ### Similarity
 

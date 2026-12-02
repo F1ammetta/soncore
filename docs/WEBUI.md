@@ -346,8 +346,16 @@ viable for large libraries. Options:
 * Do nothing until embeddings exist: with hand-crafted 22-dim vectors, a map is
   not meaningful.
 
-Decision deferred to M3 completion; the doc records that "lasso a cluster" is a
-rendering problem over precomputed coordinates, not a client-side ML problem.
+**Shipped:** `internal/explore` does a deterministic PCA-2 with robust
+2nd–98th-percentile scaling, reports explained variance, labels each axis with
+the descriptor it correlates with, and clusters the full vectors with k-means.
+The canvas draws alpha-accumulated points at low zoom (cluster hulls and region
+labels), individual points and track labels at high zoom, seed→neighbour lines
+in the map's own space, and a full list fallback. The panel is a column on
+desktop and a compact card on phones; it never covers the map.
+
+PCA-2 is still a lossy shadow of an anisotropic 512-d space. Seeded UMAP,
+precomputed coordinates and projection versioning are tracked as B-10.
 
 ---
 
@@ -375,8 +383,9 @@ rendering problem over precomputed coordinates, not a client-side ML problem.
 3. **Vibe prompt expectations**: users will type natural language and expect
    understanding. A keyword extractor will disappoint unless the UI frames it as
    filters.
-4. **Acoustic map** is only honest once embeddings exist; with 22 hand-crafted
-   dims the clusters are dominated by loudness.
+4. **Acoustic map** is a lossy PCA-2 view: explained variance is shown so it
+   does not overclaim, but local neighbourhoods can still fold together.
+   Seeded UMAP is the next projection upgrade (B-10).
 5. **Analysis coverage**: the UI must render tracks without features (no BPM/key
    pill) without looking broken.
 6. **`/stats` accuracy** depends on clients reporting; Symfonium may scrobble

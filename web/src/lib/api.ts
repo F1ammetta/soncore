@@ -212,6 +212,18 @@ export type ExplorePoint = {
   genre?: string
   key?: string
   energy?: number
+  cluster: number
+}
+
+export type ExploreAxis = {
+  label?: string
+  correlation?: number
+}
+
+export type ExploreCluster = {
+  id: number
+  label: string
+  size: number
 }
 
 export type ExploreResult = {
@@ -221,6 +233,9 @@ export type ExploreResult = {
   plotted: number
   generatedAt: number
   cached: boolean
+  explained: { x: number; y: number }
+  axes: { x: ExploreAxis; y: ExploreAxis }
+  clusters: ExploreCluster[]
 }
 
 export type AnalysisFeatures = {
@@ -625,7 +640,11 @@ export const api = {
         g?: string
         k?: string
         e?: number
+        c: number
       }>
+      explained: { x: number; y: number }
+      axes: { x: ExploreAxis; y: ExploreAxis }
+      clusters: ExploreCluster[]
     }>(`/api/explore?${q}`, {}, { timeoutMs: 60000 })
     return {
       space: raw.space,
@@ -633,6 +652,9 @@ export const api = {
       plotted: raw.plotted,
       generatedAt: raw.generatedAt,
       cached: raw.cached,
+      explained: raw.explained ?? { x: 0, y: 0 },
+      axes: raw.axes ?? { x: {}, y: {} },
+      clusters: raw.clusters ?? [],
       points: raw.points.map((p) => ({
         id: p.id,
         x: p.x,
@@ -643,8 +665,19 @@ export const api = {
         genre: p.g,
         key: p.k,
         energy: p.e,
+        cluster: p.c ?? 0,
       })),
     }
+  },
+
+  exploreNeighbours: async (
+    id: string,
+    space: 'embedding' | 'acoustic',
+    count = 24,
+  ): Promise<string[]> => {
+    const q = new URLSearchParams({ id, space, count: String(count) })
+    const raw = await request<{ ids: string[] }>(`/api/explore/neighbours?${q}`)
+    return raw.ids ?? []
   },
 
   stats: () => request<Stats>('/api/stats'),

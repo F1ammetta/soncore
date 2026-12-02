@@ -40,7 +40,7 @@ Subsonic client.
 <table>
   <tr>
     <td width="50%"><img src="docs/assets/screens/now-playing.jpg" alt="Now playing with synced lyrics" width="100%"></td>
-    <td width="50%"><img src="docs/assets/screens/acoustic-map.jpg" alt="Acoustic map of the library with a track and its nearest neighbours highlighted" width="100%"></td>
+    <td width="50%"><img src="docs/assets/screens/acoustic-map.jpg" alt="Acoustic map of the library with cluster regions, a selected track and its nearest neighbours highlighted" width="100%"></td>
   </tr>
   <tr>
     <td><img src="docs/assets/screens/smart-mix.jpg" alt="Smart mix editor with harmonic ordering and per-transition key and tempo" width="100%"></td>

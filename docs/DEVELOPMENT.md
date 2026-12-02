@@ -581,13 +581,26 @@ profile sending `u=test&p=test`, not from the account being tested.
   to do that only at process start, so accounts created later stayed empty
   until a restart).
 
+### Done: a readable acoustic map
+
+* Robust 2nd–98th-percentile axis scaling (outliers clamp to the border) so the
+  dense core gets the canvas.
+* PC1/PC2 explained variance and axis labels from the strongest analysed-feature
+  correlation, so the projection does not pretend to be a metric map.
+* Deterministic k-means on the **full** vectors; cluster colours, hulls and
+  region labels, disambiguated with a second genre or artist.
+* Low zoom uses alpha accumulation (density without a regular grid); high zoom
+  shows individual points and track labels.
+* Neighbours come from the map's own space and are drawn as seed→neighbour
+  lines; the panel is a side column on desktop and a compact card on phones.
+* Fit/focus, a full list fallback, keyboard pan/zoom/select, and a search
+  filter.
+
 ### Remaining
 
 1. Self-service password change (admins can already reset any password).
-2. ~~2D acoustic-map projection (server-side PCA/UMAP) for `/explore`.~~
-   Done: `internal/explore` projects the active vector space with two power
-   iterations per request, cached for 15 minutes; the UI renders it on a
-   canvas with pan/zoom, colour modes, neighbour highlighting and a list view.
+2. Seeded UMAP and persisted `map_x`/`map_y` for stable coordinates across
+   scans (B-10).
 3. Browser automation for the UI.
 4. ffmpeg PCM fallback for Opus/APE/WavPack analysis (B-2).
 
@@ -722,3 +735,5 @@ four-track subset for analysis/lyrics:
 | CLAP separation (same album vs cross-genre) | **0.953 vs 0.844** |
 | Mel pipeline vs reference | max **0.01 dB**, correlation **1.000000** |
 | CJK search (`류진`), index buckets | matches; non-Latin artists bucket to `#` |
+| Explore, 1,927 CLAP vectors | **0.44 s**, PC1 18 %, PC2 17 %, 10 clusters |
+| Explore, 1,930 acoustic vectors | **0.11 s**, PC1 27 %, PC2 20 %, 10 clusters |

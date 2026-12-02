@@ -91,9 +91,9 @@ a refresh schedule you can see.
 3. **Analysis, not metadata** — BPM, Camelot key, LUFS, energy, brightness and
    vocal presence for every track, computed locally, bounded so streaming never
    stutters.
-4. **A map of your library** — two dimensions of the embedding space; zoom,
-   colour by genre, energy or key, and see a track's nearest neighbours as a
-   constellation instead of a list.
+4. **A map of your library** — a lossy 2D view of the embedding space; cluster
+   regions, explained variance, zoomable points, and a track's nearest
+   neighbours as a constellation instead of a list.
 5. **Smart mixes you can publish** — describe a vibe in words, get a
    harmonically ordered set, save it as a Subsonic playlist with a refresh
    cadence.

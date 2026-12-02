@@ -234,6 +234,7 @@ func (h *Handler) Routes() http.Handler {
 			pr.Post("/scan", h.apiScan)
 
 			pr.Get("/explore", h.apiExplore)
+			pr.Get("/explore/neighbours", h.apiExploreNeighbours)
 
 			pr.Get("/stats", h.apiStats)
 			pr.Get("/history", h.apiHistory)
