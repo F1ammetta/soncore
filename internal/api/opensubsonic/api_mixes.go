@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/google/uuid"
 
 	"soncore/internal/db"
 	"soncore/internal/mix"
@@ -69,7 +68,7 @@ func (h *Handler) apiCreateMix(w http.ResponseWriter, r *http.Request) {
 	}
 
 	m := db.Mix{
-		ID:                  uuid.NewString(),
+		ID:                  db.NewID("m"),
 		UserID:              userID(r.Context()),
 		Name:                strings.TrimSpace(in.Name),
 		PromptText:          in.PromptText,

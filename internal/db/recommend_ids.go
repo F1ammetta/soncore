@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"time"
 
@@ -39,7 +40,10 @@ func (d *DB) PlaylistIDFor(ctx context.Context, userID, kind, key string) (strin
 }
 
 // DeterministicPlaylistID is the id used for a key that has never had one.
-// UUIDv5 from the same namespace as library objects keeps it reproducible.
+// UUIDv5 from the same namespace as library objects keeps it reproducible; the
+// "p" prefix and the missing hyphens keep it usable as a D-Bus path element
+// (see db.NewID).
 func DeterministicPlaylistID(userID, kind, key string) string {
-	return uuid.NewSHA1(uuid.NameSpaceURL, []byte("soncore:recommendation:"+userID+":"+kind+":"+key)).String()
+	sum := uuid.NewSHA1(uuid.NameSpaceURL, []byte("soncore:recommendation:"+userID+":"+kind+":"+key))
+	return "p" + hex.EncodeToString(sum[:])
 }

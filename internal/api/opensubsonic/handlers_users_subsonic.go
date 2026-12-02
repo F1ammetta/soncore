@@ -247,7 +247,7 @@ func (h *Handler) addChatMessage(w http.ResponseWriter, r *http.Request, p *auth
 		message = message[:4000]
 	}
 	err := h.DB.AddChatMessage(r.Context(), db.ChatMessage{
-		ID:        uuid.NewString(),
+		ID:        db.NewID("c"),
 		UserID:    p.User.ID,
 		Message:   message,
 		CreatedAt: time.Now().Unix(),

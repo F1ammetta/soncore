@@ -64,6 +64,12 @@ Plus `GET /healthz`.
 Generated playlists are materialised and return `coverArt`, `readonly` and
 `validUntil`. Their id is stable per `(user, kind, key)` across regeneration.
 
+Ids are opaque strings of one kind letter plus 32 hex characters
+(`t…` track, `a…` album, `r…` artist, `p…` playlist, `m…` mix): they are
+deterministic, contain no hyphens and never start with a digit, so Linux
+clients can embed them in D-Bus object paths (Feishin's MPRIS bridge does).
+See ADR-053.
+
 ## Web UI API (`/api/*`)
 
 The first-party UI uses the session cookie (the JWT from `POST /api/login`), not
