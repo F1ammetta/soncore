@@ -97,6 +97,20 @@
 
   onMount(() => {
     player.restore()
+    syncViewport()
+
+    // Browsers disagree about dvh (and some tablet browsers ignore it), which
+    // collapsed the shell and pushed the dock to the end of the page. A pixel
+    // height from the live window is unambiguous.
+    window.addEventListener('resize', syncViewport)
+    window.addEventListener('orientationchange', syncViewport)
+    window.visualViewport?.addEventListener('resize', syncViewport)
+
+    const stopViewport = () => {
+      window.removeEventListener('resize', syncViewport)
+      window.removeEventListener('orientationchange', syncViewport)
+      window.visualViewport?.removeEventListener('resize', syncViewport)
+    }
 
     void (async () => {
       try {
@@ -108,14 +122,23 @@
       }
     })()
 
-    return onUnauthorised(() => {
+    const stopAuth = onUnauthorised(() => {
       if (!user) return
       user = null
       player.reset()
       setPageTitle('Sign in')
       toast.error('Your session ended. Sign in again.')
     })
+
+    return () => {
+      stopAuth()
+      stopViewport()
+    }
   })
+
+  function syncViewport() {
+    document.documentElement.style.setProperty('--app-height', `${window.innerHeight}px`)
+  }
 
   // The scroll container is <main>, not the window; move focus to the page
   // heading after each navigation so keyboard and screen-reader users land on
@@ -215,7 +238,7 @@
 <svelte:window onkeydown={onKey} />
 
 {#if !ready}
-  <div class="grid min-h-[100dvh] place-items-center">
+  <div class="app-fill grid place-items-center">
     <span class="text-sm text-ink-dim">Loading Soncore…</span>
   </div>
 {:else if !user}
@@ -224,13 +247,13 @@
   <NowPlaying />
 {:else}
   <a class="skip-link" href="#main">Skip to content</a>
-  <div class="flex h-[100dvh] overflow-hidden">
-    <div class="hidden lg:flex">
+  <div class="app-shell flex">
+    <div class="hidden md:flex">
       <Sidebar username={user.username} admin={user.admin} onlogout={logout} />
     </div>
 
     <div class="flex min-w-0 flex-1 flex-col">
-      <main id="main" bind:this={main} class="min-h-0 flex-1 overflow-y-auto">
+      <main id="main" bind:this={main} class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {#if route.name === 'home'}
           <Home />
         {:else if route.name === 'library'}

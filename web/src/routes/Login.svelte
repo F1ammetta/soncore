@@ -23,7 +23,7 @@
   }
 </script>
 
-<main class="grid min-h-[100dvh] place-items-center px-4">
+<main class="app-fill grid place-items-center px-4">
   <div class="w-full max-w-sm">
     <div class="mb-8 text-center">
       <div class="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-xl bg-accent/15 text-accent">

@@ -36,6 +36,20 @@ body {
   background: color-mix(in srgb, var(--color-accent) 35%, transparent);
 }
 
+/* The app shell is exactly one viewport tall and never scrolls as a document:
+   the middle pane scrolls, the dock and nav stay put. `dvh` follows mobile
+   toolbars, but old WebViews (and some tablet browsers) do not know it, and an
+   invalid height collapses the shell so the dock lands at the end of a long
+   page. The vh fallback keeps the layout pinned there. */
+.app-shell {
+  height: var(--app-height, 100vh);
+  overflow: hidden;
+}
+
+.app-fill {
+  min-height: var(--app-height, 100vh);
+}
+
 /* Thin scrollbars that do not shout. */
 * {
   scrollbar-width: thin;

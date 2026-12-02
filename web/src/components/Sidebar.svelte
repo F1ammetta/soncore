@@ -92,6 +92,5 @@
         class="rounded px-1.5 py-1 text-xs text-ink-faint hover:bg-surface-2 hover:text-ink"
       >Sign out</button>
     </div>
-    <p class="px-1.5 text-[11px] text-ink-dim lg:hidden">Sign out in Settings</p>
   </div>
 </aside>
