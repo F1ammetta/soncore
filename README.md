@@ -419,7 +419,14 @@ See [LICENSE](LICENSE).
 
 The CLAP model files are not part of the AGPL source: they are Apache-2.0 data
 published by LAION (ONNX conversion by Xenova) and are downloaded at install
-time, not redistributed here.
+time, not redistributed here. Third-party components and their licences are
+listed in [THIRD_PARTY.md](THIRD_PARTY.md); `make notices` generates the full
+notice bundle to ship with a binary release.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Commits are signed off under the DCO,
+and the rules in [AGENTS.md](AGENTS.md) are enforced by review.
 
 ## Documentation
 
