@@ -4,9 +4,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/google/uuid"
-
 	"soncore/internal/auth"
+	"soncore/internal/db"
 )
 
 func (h *Handler) star(w http.ResponseWriter, r *http.Request, p *auth.Principal, q params) {
@@ -67,7 +66,7 @@ func (h *Handler) scrobble(w http.ResponseWriter, r *http.Request, p *auth.Princ
 
 	for _, id := range ids {
 		if submission {
-			counted, err := h.DB.RecordScrobbleCounted(r.Context(), uuid.NewString(), p.User.ID, id, session, 0, true)
+			counted, err := h.DB.RecordScrobbleCounted(r.Context(), db.NewID("e"), p.User.ID, id, session, 0, true)
 			if err != nil {
 				h.fail(w, r, err)
 				return
@@ -102,7 +101,7 @@ func (h *Handler) reportPlayback(w http.ResponseWriter, r *http.Request, p *auth
 		"client", q.str("c", ""))
 
 	if state == "stopped" {
-		counted, err := h.DB.RecordScrobbleCounted(r.Context(), uuid.NewString(), p.User.ID, id,
+		counted, err := h.DB.RecordScrobbleCounted(r.Context(), db.NewID("e"), p.User.ID, id,
 			q.str("c", ""), positionMS, true)
 		if err != nil {
 			h.fail(w, r, err)

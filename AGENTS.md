@@ -42,8 +42,13 @@ Remaining work is the acoustic map, `smart_mixes` refresh, and polish — see
    `docs/DECISIONS.md` (context, decision, consequences).
 9. **Streaming defaults to direct play.** Only an explicit `format` parameter
    triggers ffmpeg. Keep `-vn` in every transcode.
-10. **Deterministic IDs.** Use UUIDv5 from stable keys; never random IDs for
-    library objects.
+10. **Deterministic, client-safe IDs.** Library ids are one kind letter plus
+    the 32 hex digits of a UUIDv5 of a stable key (`t…` track, `a…` album,
+    `r…` artist); playlists, mixes, radio and chat get `NewID(prefix)`. They
+    must stay `[A-Za-z0-9_]` and never start with a digit: Linux clients embed
+    them in D-Bus object paths (Feishin's MPRIS bridge), where a hyphenated
+    UUID makes the bus broker drop the client's connection. Never reintroduce
+    hyphens or a leading digit.
 
 ## Commands
 
@@ -317,6 +322,10 @@ Smaller follow-ups that are *not* blocking:
 * **Bump `db.AnalyzerVersion` whenever a descriptor is added or its meaning
   changes.** Otherwise existing rows keep NULLs forever, because the backfill
   only looks for tracks with no row at all.
+* **Ids are part of the API contract but not of the wire format.** They are
+  prefixed and hyphen-free (see golden rule 10). A rescan derives the same id
+  from the same file path, so never "fix" an id by hand: change the key, not
+  the string.
 * **`/rest` POST bodies are parsed once, in `dispatch`.** The OpenSubsonic
   `formPost` extension is advertised, so clients such as Feishin send every
   parameter (including `u`/`s`/`t` and `f`) in an urlencoded body. Auth,

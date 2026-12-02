@@ -6,8 +6,6 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/google/uuid"
-
 	"soncore/internal/auth"
 	"soncore/internal/db"
 )
@@ -42,7 +40,7 @@ func (h *Handler) createPlaylist(w http.ResponseWriter, r *http.Request, p *auth
 		WriteError(w, r, ErrMissingParameter, "Required parameter is missing: name", h.Cfg.DefaultFormat)
 		return
 	}
-	id := q.str("playlistId", uuid.NewString())
+	id := q.str("playlistId", db.NewID("p"))
 	if err := h.DB.CreatePlaylist(r.Context(), id, p.User.ID, name, q.str("comment", ""), q.list("songId")); err != nil {
 		h.fail(w, r, err)
 		return

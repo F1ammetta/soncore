@@ -2,6 +2,7 @@ package scanner
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -330,18 +331,27 @@ func (s *Scanner) relPath(path string) string {
 	return filepath.ToSlash(rel)
 }
 
-// artistID derives a deterministic UUIDv5 from a lower-cased artist name.
-func artistID(name string) string {
-	return uuid.NewSHA1(uuid.NameSpaceURL, []byte("soncore:artist:"+strings.ToLower(strings.TrimSpace(name)))).String()
+// stableID derives a deterministic, client-safe id: a one-letter kind prefix
+// plus the hex of a UUIDv5 of key. The hyphens of a UUID are dropped because
+// Linux clients embed ids in D-Bus object paths, where they are illegal (see
+// db.NewID), and a leading digit is equally illegal, hence the prefix.
+func stableID(prefix, key string) string {
+	sum := uuid.NewSHA1(uuid.NameSpaceURL, []byte(key))
+	return prefix + hex.EncodeToString(sum[:])
 }
 
-// albumID derives a deterministic UUIDv5 from (album artist, album).
+// artistID derives a deterministic id from a lower-cased artist name.
+func artistID(name string) string {
+	return stableID("r", "soncore:artist:"+strings.ToLower(strings.TrimSpace(name)))
+}
+
+// albumID derives a deterministic id from (album artist, album).
 func albumID(albumArtist, album string) string {
 	key := strings.ToLower(strings.TrimSpace(albumArtist)) + "\x00" + strings.ToLower(strings.TrimSpace(album))
-	return uuid.NewSHA1(uuid.NameSpaceURL, []byte("soncore:album:"+key)).String()
+	return stableID("a", "soncore:album:"+key)
 }
 
-// trackID derives a deterministic UUIDv5 from the library-relative path.
+// trackID derives a deterministic id from the library-relative path.
 func (s *Scanner) trackID(path string) string {
-	return uuid.NewSHA1(uuid.NameSpaceURL, []byte("soncore:track:"+s.relPath(path))).String()
+	return stableID("t", "soncore:track:"+s.relPath(path))
 }

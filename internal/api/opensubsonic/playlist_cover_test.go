@@ -42,8 +42,10 @@ func TestGeneratedPlaylistCoverAndFlags(t *testing.T) {
 	if coverID == "" {
 		t.Fatalf("playlist has no coverArt: %v", pl)
 	}
-	if !strings.HasPrefix(coverID, "pl-") || len(coverID) != len("pl-")+36 {
-		t.Errorf("coverArt id = %q, want pl-<playlist uuid>", coverID)
+	// pl- plus a client-safe playlist id: letter prefix, no further hyphens, so
+	// it can travel through D-Bus paths and URLs unescaped.
+	if !strings.HasPrefix(coverID, "pl-p") || len(coverID) != len("pl-")+33 {
+		t.Errorf("coverArt id = %q, want pl-<playlist id>", coverID)
 	}
 	if pl["readonly"] != true {
 		t.Errorf("generated playlist not readonly: %v", pl)

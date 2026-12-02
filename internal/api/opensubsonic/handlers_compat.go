@@ -6,8 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
-
 	"soncore/internal/auth"
 	"soncore/internal/db"
 )
@@ -60,7 +58,7 @@ func (h *Handler) createInternetRadioStation(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	station := db.RadioStation{
-		ID:          uuid.NewString(),
+		ID:          db.NewID("i"),
 		UserID:      p.User.ID,
 		Name:        q.str("name", ""),
 		StreamURL:   streamURL,

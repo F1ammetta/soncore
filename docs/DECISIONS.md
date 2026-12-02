@@ -1493,3 +1493,34 @@ playlist in a name-keyed client.
 * Copies imported before this change are client-local and are not removed by
   the server; the user deletes them once.
 * Clients that match by id are unaffected by the rename.
+
+## ADR-053 — Opaque, D-Bus-safe ids instead of raw UUIDs
+
+**Status:** accepted.
+
+**Context.** Library ids were UUIDv5 strings, e.g.
+`03686c18-d8d8-5bbf-8685-f6413e2b3d4b`. On Linux, Feishin registers one MPRIS
+object per track and builds the path as `track/<song id>`. A D-Bus object path
+element may only contain `[A-Za-z0-9_]` and must not begin with a digit, so a
+hyphenated UUID (or any id starting with `0`–`9`) is illegal. dbus-broker then
+drops the *whole* client connection ("sent a message with an invalid body"),
+which takes Feishin's player and mpv control channel down with it: the UI shows
+"playing" at 0:00 and no stream request ever reaches the server. Navidrome's
+hyphen-free ids hid the bug until the user switched servers.
+
+**Decision.** Keep the deterministic UUIDv5 derivation, but change its
+*encoding*: every id is one kind letter plus the 32 hex digits of the UUID —
+`t…` track, `a…` album, `r…` artist, `p…` playlist, `m…` mix, `i…` radio,
+`c…` chat, `e…` playback event. Random ids use `db.NewID(prefix)`. Migration
+`0014_client_safe_ids.sql` rewrites existing rows deterministically
+(`'t' || replace(id,'-','')`), which is exactly what the scanner derives from
+the same stable keys, so no library object is re-created, re-analysed or lost;
+the vec0 indexes are copied to a temporary table and re-keyed, so embeddings
+survive.
+
+**Consequences.** Ids are 33 characters, ASCII-alphanumeric, letter-first, and
+safe in D-Bus paths and URLs. Clients re-sync once because every id changes;
+server-side state (stars, plays, playlists, bookmarks, saved mixes,
+recommendations) is migrated, not reset. `db.IsSafeID` plus tests in
+`internal/db`, `internal/scanner` and `internal/api/opensubsonic` pin the
+contract. Any future id scheme must keep the property, not just determinism.

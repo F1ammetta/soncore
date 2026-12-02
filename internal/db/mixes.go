@@ -6,8 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"time"
-
-	"github.com/google/uuid"
 )
 
 // Mix is a saved smart mix (a persisted vibe definition, not its tracks).
@@ -192,7 +190,7 @@ func (d *DB) PublishMixPlaylist(ctx context.Context, mixID, userID, name, commen
 			return replacePlaylistItems(ctx, tx, id, trackIDs)
 
 		case errors.Is(err, sql.ErrNoRows):
-			id = uuid.NewString()
+			id = NewID("m")
 			if _, err := tx.ExecContext(ctx, `
 				INSERT INTO playlists (id, user_id, name, comment, is_dynamic, smart_mix_id, created_at, updated_at)
 				VALUES (?, NULLIF(?, ''), ?, ?, 1, ?, ?, ?)`,
@@ -326,7 +324,7 @@ func (d *DB) SaveRecommendation(ctx context.Context, rec Recommendation, trackID
 
 	id := rec.ID
 	if id == "" {
-		id = uuid.NewString()
+		id = NewID("m")
 	}
 	if _, err := d.ExecContext(ctx, `
 		INSERT INTO recommendation_playlists (
