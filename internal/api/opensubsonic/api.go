@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"net/http"
+	"sort"
 	"strconv"
 	"time"
 
@@ -140,6 +141,16 @@ func (h *Handler) apiScan(w http.ResponseWriter, r *http.Request) {
 	if ferr != nil || folderCount == 0 {
 		folderCount = 1
 	}
+	analysed, err := h.DB.CountAudioFeatures(r.Context())
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	embedded, err := h.DB.CountTrackEmbeddings(r.Context())
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"scanning":    status.Scanning,
 		"count":       status.Count,
@@ -148,6 +159,8 @@ func (h *Handler) apiScan(w http.ResponseWriter, r *http.Request) {
 		"lastScan":    status.LastScan,
 		"startedAt":   status.StartedAt,
 		"folderCount": folderCount,
+		"analysed":    analysed,
+		"embedded":    embedded,
 	})
 }
 
@@ -404,13 +417,19 @@ func (h *Handler) apiListRecommendations(w http.ResponseWriter, r *http.Request)
 
 	type recView struct {
 		db.Recommendation
-		Tracks []apiTrack `json:"tracks"`
+		Tracks     []apiTrack `json:"tracks"`
+		DurationMS int64      `json:"durationMs"`
 	}
+
+	// `summary=1` is what the home page asks for: card metadata only, not three
+	// hundred track objects with telemetry attached.
+	summary := r.URL.Query().Get("summary") == "1"
 
 	views := make([]recView, 0, len(recs))
 	allIDs := make([]string, 0, len(recs)*30)
 	tracksByRec := make(map[string][]db.Track, len(recs))
 	coverByRec := make(map[string]string, len(recs))
+	durationByRec := make(map[string]int64, len(recs))
 
 	for _, rec := range recs {
 		if rec.PlaylistID == "" {
@@ -421,34 +440,59 @@ func (h *Handler) apiListRecommendations(w http.ResponseWriter, r *http.Request)
 			continue
 		}
 		coverByRec[rec.ID] = h.playlistCoverID(*pl)
+		durationByRec[rec.ID] = pl.DurationMS
+		if summary {
+			// The card only needs the playlist row; skip the tracks entirely.
+			rec.CoverArt = coverByRec[rec.ID]
+			views = append(views, recView{Recommendation: rec, DurationMS: durationByRec[rec.ID]})
+			continue
+		}
 		tracksByRec[rec.ID] = tracks
 		for _, t := range tracks {
 			allIDs = append(allIDs, t.ID)
 		}
 	}
 
-	features, err := h.DB.FeaturesByTrackIDs(ctx, allIDs)
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-		return
+	if !summary {
+		features, err := h.DB.FeaturesByTrackIDs(ctx, allIDs)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		for _, rec := range recs {
+			tracks, ok := tracksByRec[rec.ID]
+			if !ok {
+				continue
+			}
+			out := make([]apiTrack, 0, len(tracks))
+			for _, t := range tracks {
+				var f *db.AudioFeatures
+				if v, ok := features[t.ID]; ok {
+					f = &v
+				}
+				out = append(out, telemetryTrack(t, f))
+			}
+			rec.CoverArt = coverByRec[rec.ID]
+			views = append(views, recView{
+				Recommendation: rec,
+				Tracks:         out,
+				DurationMS:     durationByRec[rec.ID],
+			})
+		}
 	}
 
-	for _, rec := range recs {
-		tracks, ok := tracksByRec[rec.ID]
-		if !ok {
-			continue
-		}
-		out := make([]apiTrack, 0, len(tracks))
-		for _, t := range tracks {
-			var f *db.AudioFeatures
-			if v, ok := features[t.ID]; ok {
-				f = &v
-			}
-			out = append(out, telemetryTrack(t, f))
-		}
-		rec.CoverArt = coverByRec[rec.ID]
-		views = append(views, recView{Recommendation: rec, Tracks: out})
+	// Product order: what is most personal and time-sensitive first. The
+	// cluster mixes are the generic fallback and belong last on the shelf.
+	rank := map[string]int{
+		"fresh": 0, "rediscover": 1, "repeat": 2, "genre": 3, "preset": 4, "cluster": 5,
 	}
+	sort.SliceStable(views, func(i, j int) bool {
+		ri, rj := rank[views[i].Kind], rank[views[j].Kind]
+		if ri != rj {
+			return ri < rj
+		}
+		return views[i].Name < views[j].Name
+	})
 
 	writeJSON(w, http.StatusOK, map[string]any{"recommendations": views})
 }

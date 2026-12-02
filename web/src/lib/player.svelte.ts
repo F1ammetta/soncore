@@ -128,6 +128,18 @@ class Player {
     this.load(0, { autoplay: true })
   }
 
+  /**
+   * Resume one track at a saved position. Used by the home page's continue
+   * card, which knows how far the last listen got.
+   */
+  playResume(track: Track, positionMs: number): void {
+    this.finishPlayback()
+    this.retried = false
+    this.queue = [track]
+    this.index = 0
+    this.load(Math.max(0, positionMs / 1000), { autoplay: true })
+  }
+
   setQueue(tracks: Track[], start = 0): void {
     if (tracks.length === 0) return
     this.finishPlayback()

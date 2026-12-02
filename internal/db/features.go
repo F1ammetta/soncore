@@ -57,6 +57,13 @@ const AnalyzerName = "soncore-dsp"
 const AnalyzerVersion = 2
 
 // UpsertAudioFeatures writes (or replaces) the analysis row for a track.
+// CountAudioFeatures reports how many tracks carry an analysis row.
+func (d *DB) CountAudioFeatures(ctx context.Context) (int, error) {
+	var n int
+	err := d.QueryRowContext(ctx, `SELECT COUNT(1) FROM track_audio_features`).Scan(&n)
+	return n, err
+}
+
 func (d *DB) UpsertAudioFeatures(ctx context.Context, f AudioFeatures) error {
 	analyzer := f.Analyzer
 	if analyzer == "" {

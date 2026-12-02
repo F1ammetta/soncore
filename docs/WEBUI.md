@@ -15,6 +15,13 @@ tempo, harmony, and lyrics — instead of a grid of album covers.
 
 The UI is now a working client, not a demo. What exists today:
 
+* **Home** — a designed front door: greeting and analysis/scan status, a hero
+  with a 16 px prompt field, always-available build action, a "Surprise me"
+  prompt and removable mood chips, and a **Continue listening** card with
+  artwork and progress. Shelves (`For You`, `Jump back in`, `Recently added`)
+  share one card component with per-shelf loading, error and empty states; the
+  preview is a compact panel (prompt, plain-language signals, Play/Save, eight
+  tracks and "Show all") that survives navigation and is reflected in the URL.
 * **Browse** — library tabs for tracks/albums/artists/genres/favourites with
   filter, sort, paging and a matching total; album, artist and track detail
   pages; similar tracks and an analysis panel with re-analysis.
@@ -392,9 +399,12 @@ Each step must keep `make build` working without Node installed.
 
 ## 12. Implemented pages
 
-* **Vibe Home** — prompt bar with chips, ordered preview with its applied
-  signals, save-as-mix, For You shelf (links to the real playlists),
-  jump-back-in from play history, recently added albums.
+* **Vibe Home** — hero prompt with mood chips and a continue-listening card;
+  ordered preview with plain-language signals, Play/Save, eight tracks and
+  "Show all"; For You cards labelled with their descriptor and kind, ordered
+  fresh → rediscover → on repeat → genre → semantic → cluster, with one-click
+  play; "Jump back in" resume cards with artwork and progress; recently added
+  albums. Each shelf loads, fails and empties independently.
 * **Library** — tracks with acoustic badges and row actions, albums, artists,
   genres and favourites; text filter, sort (title/artist/album/newest/plays/
   duration), favourites toggle and "load more" paging with a true total.
