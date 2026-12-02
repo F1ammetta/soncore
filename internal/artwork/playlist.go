@@ -37,7 +37,7 @@ func (c *Cache) PlaylistCover(ctx context.Context, key string, sources []CoverSo
 	}
 	// v3: layouts no longer cycle covers into empty slots, so old collages
 	// must be regenerated instead of served from the previous cache.
-	dst := filepath.Join(c.dir, fmt.Sprintf("pl3_%s_%d.jpg", key, size))
+	dst := filepath.Join(c.dir, fmt.Sprintf("pl4_%s_%d.jpg", key, size))
 	if st, err := os.Stat(dst); err == nil && st.Size() > 0 {
 		return dst, nil
 	}
@@ -75,10 +75,9 @@ func (c *Cache) PlaylistCover(ctx context.Context, key string, sources []CoverSo
 	return dst, nil
 }
 
-// loadTiles decodes at most four album covers at full cover size. The compose
-// layouts centre-crop each one to its slot, so a full-size source is needed for
-// the single-cover and split-cover layouts; four covers still use the same
-// images as before.
+// loadTiles decodes at most four album covers. A single cover needs the full
+// square; every multi-cover layout uses 1:1 quadrants, so half-size sources are
+// enough and avoid cropping the artwork.
 //
 // The four lookups run concurrently: with the online fallback enabled a cache
 // miss costs a network round trip, and serialising four of them would make the
@@ -87,22 +86,41 @@ func (c *Cache) loadTiles(ctx context.Context, sources []CoverSource, size int) 
 	if len(sources) > 4 {
 		sources = sources[:4]
 	}
-	type result struct {
-		idx int
-		img image.Image
-	}
-	ch := make(chan result, len(sources))
-	var wg sync.WaitGroup
+	// Deduplicate before choosing the tile size: two tracks from the same album
+	// must not make a single-cover layout load at half size and leave the square
+	// quarter-filled.
+	unique := make([]CoverSource, 0, len(sources))
 	seen := map[string]bool{}
-	for i, src := range sources {
+	for _, src := range sources {
 		if src.AlbumID != "" && seen[src.AlbumID] {
 			continue
 		}
 		seen[src.AlbumID] = true
+		unique = append(unique, src)
+	}
+	if len(unique) == 0 {
+		return nil
+	}
+
+	// One cover fills the square; every multi-cover layout uses 1:1 quadrants.
+	// Load the source at the size it will be drawn, so drawCover never has to
+	// scale or crop a 1:2 strip out of the artwork.
+	tileSize := size
+	if len(unique) > 1 {
+		tileSize = size / 2
+	}
+
+	type result struct {
+		idx int
+		img image.Image
+	}
+	ch := make(chan result, len(unique))
+	var wg sync.WaitGroup
+	for i, src := range unique {
 		wg.Add(1)
 		go func(i int, src CoverSource) {
 			defer wg.Done()
-			path, err := c.ResizedAlbum(ctx, src.AlbumID, src.TrackPath, src.Artist, src.Album, size)
+			path, err := c.ResizedAlbum(ctx, src.AlbumID, src.TrackPath, src.Artist, src.Album, tileSize)
 			if err != nil || filepath.Ext(path) == ".svg" {
 				return
 			}
@@ -126,7 +144,7 @@ func (c *Cache) loadTiles(ctx context.Context, sources []CoverSource, size int) 
 		byIdx[r.idx] = r.img
 	}
 	out := make([]image.Image, 0, len(byIdx))
-	for i := range sources {
+	for i := range unique {
 		if img, ok := byIdx[i]; ok {
 			out = append(out, img)
 		}
@@ -136,11 +154,10 @@ func (c *Cache) loadTiles(ctx context.Context, sources []CoverSource, size int) 
 
 // compose lays the decoded covers out without stretching them.
 //
-// One cover fills the square, two split it vertically, three put one cover on
-// the left and two on the right, and four use the classic 2x2 grid. Earlier
-// versions cycled covers to fill missing slots, which made a two-album
-// playlist repeat the same pair diagonally; every decoded cover is now used
-// once and the gradient only shows when no art exists at all.
+// Every cover occupies a full 1:1 quadrant. One cover fills the square, two sit
+// in opposite corners, three use three corners, and four use the 2x2 grid. The
+// unused quadrants keep the playlist's gradient, which is better than cropping
+// the artwork into a narrow strip or repeating a cover to fill space.
 func compose(dst *image.RGBA, tiles []image.Image, size int) {
 	if len(tiles) == 0 {
 		return
@@ -148,19 +165,19 @@ func compose(dst *image.RGBA, tiles []image.Image, size int) {
 	half := size / 2
 	type slot struct{ x, y, w, h int }
 	var slots []slot
-	switch {
-	case len(tiles) == 1:
+	switch len(tiles) {
+	case 1:
 		slots = []slot{{0, 0, size, size}}
-	case len(tiles) == 2:
+	case 2:
 		slots = []slot{
-			{0, 0, half, size},
-			{half, 0, size - half, size},
-		}
-	case len(tiles) == 3:
-		slots = []slot{
-			{0, 0, half, size},
-			{half, 0, size - half, half},
+			{0, 0, half, half},
 			{half, half, size - half, size - half},
+		}
+	case 3:
+		slots = []slot{
+			{0, 0, half, half},
+			{half, 0, size - half, half},
+			{0, half, half, size - half},
 		}
 	default:
 		slots = []slot{
