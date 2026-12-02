@@ -182,6 +182,11 @@ func (h *Handler) apiLibraryAlbums(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
+	for i := range albums {
+		if albums[i].CoverArt == "" {
+			albums[i].CoverArt = albums[i].ID
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"albums": albums})
 }
 
@@ -191,6 +196,13 @@ func (h *Handler) apiLibraryArtists(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
+	}
+	// getCoverArt resolves an artist id to its first album's art; publish the
+	// id so a client has something to request.
+	for i := range artists {
+		if artists[i].CoverArt == "" {
+			artists[i].CoverArt = artists[i].ID
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"artists": artists})
 }

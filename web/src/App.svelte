@@ -250,7 +250,7 @@
         {:else if route.name === 'stats'}
           <Stats />
         {:else if route.name === 'settings'}
-          <Settings />
+          <Settings username={user.username} onlogout={logout} />
         {:else if route.name === 'users' && user.admin}
           <Users />
         {:else if route.name === 'connections' && user.admin}
