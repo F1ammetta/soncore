@@ -5,8 +5,9 @@ in [`site/`](../site/): plain HTML/CSS, no JavaScript, no external requests, and
 part of this repository (AGPL-3.0). `deploy/nginx-soncore.net.conf` is the
 vhost; `site/README.md` has the deploy steps.
 
-This is the source of truth for the public landing page. Copy is written to be
-used as-is; anything in `[brackets]` is a decision or an asset still to make.
+This is the source of truth for the public landing page. The page also ships
+`robots.txt`, `sitemap.xml`, `llms.txt` and `llms-full.txt`; keep them in sync
+when the copy changes.
 
 ## 1. Positioning
 
@@ -15,8 +16,9 @@ used as-is; anything in `[brackets]` is a decision or an asset still to make.
 **Elevator pitch.** Soncore is a single-binary OpenSubsonic server for your own
 library. It analyses every track on the machine that serves it — tempo, key,
 loudness, timbre and a semantic audio embedding — then uses what you play to
-build playlists you did not have to think about. It speaks Subsonic, so
-Symfonium, Feishin and every other client already work.
+build an acoustic map, similar-track radio and playlists you did not have to
+think about. It speaks Subsonic, so Symfonium, Feishin and every other client
+already work.
 
 **Audience.** People with 1k–50k local tracks who run a home server (NUC, NAS,
 Raspberry Pi class) and are tired of either a bare file browser or a stack of
@@ -34,27 +36,37 @@ playlists, and can explain why each one exists.
 **Voice.** Plain, technical, calm. Short sentences. No "AI magic", no growth
 hype. Concrete numbers over adjectives. British-neutral spelling.
 
+**Honesty.** Soncore replaces the discovery layer for music you already own; it
+is not a catalogue and does not compete with a streaming subscription for music
+you do not have. Navidrome is mature and minimal; say so.
+
 ## 2. Page structure
 
 ### 2.1 Nav
 
-`Soncore` (logo) · Features · How it works · Compare · Docs · GitHub
+`Soncore` (logo) · Features · Why self-host · How it works · Compare · Install ·
+FAQ · `GitHub`
 
 ### 2.2 Hero
 
+> **Self-hosted music server.**
 > **Your library, finally understood.**
 >
-> One binary. SQLite. Your files. Soncore analyses every track on the machine
-> that serves it, then turns what you actually play into mixes, similar-track
-> radio and playlists that maintain themselves.
+> Soncore is a single-binary, OpenSubsonic music server and a discovery-first
+> alternative to Navidrome. It analyses every track on the machine that serves
+> it, then turns what you actually play into mixes, similar-track radio and
+> playlists that maintain themselves — a self-hosted answer to the
+> recommendation layer of Spotify, Tidal or Apple Music, for the library you
+> own.
 
-CTAs: `Get started` (docs) · `View on GitHub`
-Under-CTA line: *OpenSubsonic · Symfonium-ready · Linux, amd64/arm64 · no
-telemetry, no cloud.*
+CTAs: `Download Soncore` (latest release) · `Install guide` (`#install`).
+Facts row: License `AGPL-3.0` · Runtime `One binary · SQLite` · Clients
+`Symfonium · Feishin · web app` · Platforms `Linux amd64 / arm64`.
 
-Hero visual: the Vibe Home screenshot with the For You shelf (covers visible).
+Hero visual: a CSS mock of the For You / On Repeat / Fresh Finds shelves with
+composed covers and reasons. It is decorative (`aria-hidden`).
 
-### 2.3 "What it does" — three pillars
+### 2.3 Three pillars
 
 **Listens back.** Every play, skip, completion and star feeds the model. Skips
 are a veto; stars are a signal; last night's listening matters more than last
@@ -68,127 +80,165 @@ language.
 played IVE — this sits right next to it"), a cover made from its own albums, and
 a refresh schedule you can see.
 
-### 2.4 Feature grid (six cards)
+### 2.4 Feature grid (eight cards)
 
 1. **Sonic similarity** — nearest tracks, sonic paths and "more like this" from
    a 512-dimensional audio embedding, not from genre tags.
 2. **Playlists that keep themselves** — For You clusters, On Repeat, Fresh
    Finds, Rediscover, genre anchors and semantic presets. Real Subsonic
-   playlists, rewritten in place, 24 h / 6 h cadence, and early when you listen
-   to something new.
-3. **Smart mixes you can publish** — describe a vibe in words; get a harmonically
-   ordered set; save it as a Subsonic playlist with a refresh cadence.
-4. **Analysis, not metadata** — BPM, Camelot key, LUFS, energy, brightness and
+   playlists, rewritten in place.
+3. **Analysis, not metadata** — BPM, Camelot key, LUFS, energy, brightness and
    vocal presence for every track, computed locally, bounded so streaming never
    stutters.
-5. **Lyrics without the cloud lock-in** — embedded tags, `.lrc` sidecars, then a
-   waterfall of providers with a negative cache. Synced when available.
-6. **A server, not a stack** — Go control plane, Rust compute plane, SQLite with
-   `sqlite-vec`, embedded Svelte UI. One process to run, one file to back up.
+4. **A map of your library** — two dimensions of the embedding space; zoom,
+   colour by genre, energy or key, and see a track's nearest neighbours as a
+   constellation instead of a list.
+5. **Smart mixes you can publish** — describe a vibe in words, get a
+   harmonically ordered set, save it as a Subsonic playlist with a refresh
+   cadence.
+6. **Lyrics without lock-in** — embedded tags, `.lrc`, `.srt` and `.vtt`
+   sidecars, then LRCLIB, NetEase and QQ, with a timing nudge when a provider's
+   version drifts.
+7. **One process to run** — Go control plane, Rust compute plane, SQLite with
+   `sqlite-vec`, embedded Svelte web app. One file to back up.
+8. **A real web app, not a stub** — browse, search, playlists, queue, the
+   acoustic map, lyrics and telemetry, with desktop and phone layouts, embedded
+   in the binary.
 
-### 2.5 How it works
+### 2.5 Why self-host
+
+Two cards:
+
+- **A self-hosted alternative to streaming subscriptions.** A subscription's
+  recommendations, radio, lyrics and playlists for the music you already own,
+  with no monthly fee, no catalogue to license and nothing to upload. It is not
+  a replacement for a catalogue you do not own.
+- **A Navidrome alternative with a discovery layer.** Navidrome is excellent and
+  mature; Soncore targets the part after the server: analysis, CLAP embeddings,
+  the acoustic map, self-maintaining playlists and synced lyrics, still over
+  OpenSubsonic in one binary.
+
+Footnote: self-hosting means owning the files, the database and the
+recommendations. Soncore never asks for an account and never sends listening
+data anywhere.
+
+### 2.6 How it works
 
 > Two planes, one process.
->
-> **Go** owns HTTP, auth, SQLite, scanning and scheduling. **Rust** owns
-> synchronous, panic-contained DSP and ONNX inference, linked over a tiny C ABI.
-> Audio is decoded once at 11 kHz mono, capped at ten minutes; analysis runs at a
-> low priority so playback never waits on it.
 
-Diagram: `Symfonium ──HTTP──▶ Go (routes, auth, SQLite) ──cgo──▶ Rust (STFT,
-tempo, key, CLAP)`, with `SQLite + vec0` under Go.
+Diagram: `Symfonium ──HTTPS──▶ Go (routes · auth · SQLite · scan) ──cgo──▶ Rust
+(STFT · tempo · key · CLAP)`, with `SQLite + vec0` under Go.
 
 Bullets:
-- Single static binary, no Node at runtime, no message queue.
+- Single static binary. No Node at runtime, no message queue.
 - Vectors in `sqlite-vec`; no separate vector database.
 - Analysis is incremental: unchanged files are never re-analysed.
 - Degrades gracefully: embeddings → acoustic features → tags.
 
-### 2.6 Compare
+### 2.7 Compare
 
 | | Soncore | Navidrome | Streaming |
 |---|---|---|---|
 | Your files, your server | ✓ | ✓ | ✗ |
-| Audio analysis (BPM/key/LUFS) | ✓ built in | via plugins | ✓ |
-| Semantic similarity (audio + text) | ✓ local | ✗ | ✓ |
-| Self-maintaining playlists | ✓ explained | ✗ | ✓ but opaque |
+| Cost | free, AGPL-3.0 | free, GPL-3.0 | monthly |
+| Audio analysis (BPM/key/LUFS) | built in | plugins | ✓ |
+| Semantic similarity (audio + text) | local | ✗ | ✓ |
+| Acoustic map of the library | ✓ | ✗ | ✗ |
+| Self-maintaining playlists | explained | ✗ | opaque |
+| Synced lyrics | ✓ | ✓ | ✓ |
 | One process, SQLite | ✓ | ✓ | n/a |
 | Works offline / LAN-only | ✓ | ✓ | ✗ |
 | Your data leaves the house | never | never | always |
 
 Footnote: *Comparison is about shape, not quality. Navidrome is excellent at
-being a Subsonic server; Soncore adds the discovery layer.*
+being a Subsonic server; Soncore adds the discovery layer. A streaming service
+is the right choice for a catalogue you do not own.*
 
-### 2.7 Install
+### 2.8 Install
 
-> One binary, one folder, one service.
+> One binary, one folder.
 
-```
-# build (Go 1.26+; Rust only for the compute plane)
-make build-dsp
+```sh
+# prebuilt binary (amd64/arm64) from the releases page
+curl -LO https://github.com/F1ammetta/soncore/releases/latest/download/SHA256SUMS.txt
 
-# or with CLAP embeddings
+# or build: Go + Rust + ONNX Runtime
+git clone https://github.com/F1ammetta/soncore
+cd soncore
 make build-embed
 
-# install and run
-install -m755 bin/soncore /usr/local/bin/
-systemctl enable --now soncore
+# optional CLAP weights (Apache-2.0, ~156 MB, pinned)
+make models
+
+sudo install -m755 bin/soncore /usr/local/bin/
+sudo systemctl enable --now soncore
 ```
 
-Requirements: Linux, Go 1.26+ to build, `ffmpeg`/`ffprobe`, ~500 MB RSS with
-embeddings. `SONCORE_MUSIC_DIR`, `SONCORE_DATA_DIR`, `SONCORE_SECRET_KEY`.
-Full guide: `docs/` in the repository.
+Requirements: Linux amd64/arm64, `ffmpeg`/`ffprobe`, ~500 MB RSS with
+embeddings.
 
-### 2.8 FAQ
+### 2.9 FAQ
 
-- **Do I need a GPU?** No. Analysis is CPU-only and bounded (~1.2 s/track on an
-  Intel N150).
-- **Does it work with Symfonium?** It is the reference client. JSON and XML,
-  token/legacy/API-key auth, real playlists.
-- **Does it phone home?** No telemetry. Optional outbound calls: cover art
-  (Deezer/iTunes), lyrics providers, Last.fm scrobbling — each switchable.
-- **Can two people use it?** Yes, accounts have their own history, playlists
-  and scrobbling. Shared taste playlists are on the backlog.
-- **Docker?** Not the primary target; one binary plus systemd is the design.
-- **Is it open source?** Yes — AGPL-3.0. Self-host and modify freely; a hosted
-  modified version has to publish its changes.
+1. **What is Soncore?** — the one-paragraph definition.
+2. **Is Soncore a good alternative to Navidrome?** — honest split: mature/minimal
+   vs discovery layer.
+3. **Can Soncore replace Spotify, Tidal or Apple Music?** — replaces the
+   discovery layer for owned music, no catalogue.
+4. **Which clients work with Soncore?** — Symfonium reference, Feishin, Amperfy,
+   Supersonic, embedded web app.
+5. **Do I need a GPU, cloud account or external database?** — no; CPU-only,
+   SQLite + `sqlite-vec`.
+6. **What are the requirements?** — Linux, ffmpeg; Go/Rust only to build; CLAP
+   optional.
+7. **Does Soncore work with multiple users?** — yes, separate history and
+   recommendations.
+8. **Does Soncore phone home?** — no telemetry; three optional outbound
+   features.
+9. **Which audio formats are supported?** — FLAC, MP3, AAC/M4A, Ogg Vorbis, WAV,
+   AIFF, WavPack, APE; Opus indexed/streamed but not analysed.
+10. **Is Soncore open source?** — AGPL-3.0; model weights Apache-2.0, not
+    bundled.
+11. **How do I install Soncore?** — release tarball or `make build-embed`,
+    systemd unit, web app or Symfonium.
 
-### 2.9 Footer
+The FAQ answers are duplicated verbatim in the `FAQPage` JSON-LD. If an answer
+changes, change it in both places.
 
-Soncore · [GitHub] · [Docs] · [Changelog] · No cookies. No ads.
+### 2.10 Footer
 
-## 3. Screenshots to capture
+Soncore · GitHub · Docs · Releases · AGPL-3.0 · *No cookies. No ads.*
 
-1. **Home** — prompt bar with a query typed, For You shelf with covers and
-   reasons visible.
-2. **Now Playing** — cover, ambient glow, synced lyrics.
-3. **Playlist / mix** — transition badges (Camelot, BPM delta).
-4. **Telemetry** — coverage numbers and recent plays with completion/skip.
-5. **Users + Connections** — multiple accounts, Last.fm linked.
-6. **Mobile (Symfonium)** — optional, but it sells the client story.
+## 3. SEO and discovery
 
-Use the reference library (≈1,900 tracks, mixed K-pop/J-pop/rock/metal), dark
-theme, 1440px wide, PNG, no browser chrome.
+- **Title:** `Soncore — self-hosted music server & Navidrome alternative`
+- **Description:** A single-binary, self-hosted OpenSubsonic music server with
+  local audio analysis, sonic similarity and playlists that maintain themselves.
+  AGPL-3.0, no cloud.
+- **Canonical:** `https://soncore.net/`
+- **Structured data:** `WebSite`, `Organization`, `SoftwareApplication` and
+  `FAQPage` in one `@graph`, with `codeRepository`, `downloadUrl`, `license`,
+  `featureList` and `offers` (free).
+- **Open Graph / Twitter:** `summary_large_image`, 1200×630 PNG, alt text.
+- **Keywords in prose, not stuffing:** self-hosted music server, Navidrome
+  alternative, OpenSubsonic, Subsonic, Sonic, Symfonium, music discovery,
+  Spotify/Tidal/Apple Music alternative (always qualified as "for music you
+  own").
+- **Crawl files:** `robots.txt` allows search and AI agents explicitly;
+  `sitemap.xml` lists the apex; `llms.txt` / `llms-full.txt` give assistants a
+  clean summary and the full copy.
 
-## 4. Meta / SEO
-
-- Title: `Soncore — a self-hosted music server that listens`
-- Description: `Single-binary OpenSubsonic server with local audio analysis,
-  semantic similarity and self-maintaining playlists. Works with Symfonium.`
-- OG image: logo on `#0d1117`, 1200×630, with the one-liner.
-- Keywords: self-hosted music server, OpenSubsonic, Navidrome alternative,
-  Symfonium, audio analysis, music discovery, sqlite-vec.
-
-## 5. Assets
+## 4. Assets
 
 - Logo: `assets/logo.png` wrapped by `assets/logo.svg`; `make logo` regenerates
   the app icons, the site assets and the OG image.
-- Diagram: simple SVG, same palette (`#0d1117`, `#2dd4bf`, `#c9d1d9`).
-- Screenshots as above.
+- OG image: `assets/og.png`, 1200×630, logo on `#0d1117` with the one-liner.
+- Diagram: CSS nodes, same palette (`#0d1117`, `#2dd4bf`, `#c9d1d9`).
+- Screenshots: none on the landing page; the app screenshots live in the
+  repository README.
 
-## 6. Open decisions
+## 5. Open decisions
 
 1. **Scope of the public demo** — read-only instance vs screenshots only.
 2. **Paid tier?** Not planned; state it explicitly if so.
-3. **Screenshots** — the hero uses a CSS mock today; real captures can replace
-   it without changing the layout.
+3. **Screenshots on the landing page** — the hero is a CSS mock today; real
+   captures can replace it without changing the layout.

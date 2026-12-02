@@ -1,0 +1,60 @@
+# Soncore
+
+> Soncore is a single-binary, self-hosted OpenSubsonic music server with local
+> audio analysis, semantic sonic similarity and playlists that maintain
+> themselves. AGPL-3.0, SQLite, no cloud. A discovery-first alternative to
+> Navidrome and a self-hosted answer to the recommendation layer of Spotify,
+> Tidal and Apple Music for music you own.
+
+Soncore is written in Go (HTTP, auth, SQLite, scanning) with a Rust compute
+plane linked over a small C ABI (STFT, tempo, key, loudness, CLAP embeddings).
+It serves any Subsonic or OpenSubsonic client — Symfonium is the reference
+client — and embeds its own Svelte web app for desktop and phone. Everything
+runs as one process on Linux amd64 or arm64.
+
+It is **not** a streaming catalogue. It works on a library you already own:
+FLAC, MP3, AAC/M4A, Ogg Vorbis, WAV, AIFF, WavPack and APE.
+
+## Key facts
+
+- License: AGPL-3.0. Source: https://github.com/F1ammetta/soncore
+- Runtime: one binary, one SQLite file (with sqlite-vec). No containers,
+  message queue, external database or Node at runtime.
+- API: OpenSubsonic 1.16.1, JSON and XML, including the formPost extension.
+- Analysis: BPM, Camelot key, LUFS loudness, energy, brightness and vocal
+  presence per track, plus a 512-dimensional CLAP audio embedding.
+- Hardware: CPU-only; about 1.2 seconds of analysis per track on an Intel N150.
+  Analysis is bounded (mono 11,025 Hz, 600 s cap) so streaming never stutters.
+- Discovery: nearest tracks, sonic paths, an acoustic map of the library,
+  prompt-driven smart mixes and self-refreshing playlists (For You, On Repeat,
+  Fresh Finds, Rediscover).
+- Lyrics: embedded tags, `.lrc`/`.srt`/`.vtt` sidecars, then LRCLIB, NetEase
+  and QQ; synced sources win, with a timing nudge.
+- Privacy: no telemetry. Optional cover art (Deezer/iTunes), lyrics providers
+  and Last.fm scrobbling are each switchable; without them the server never
+  leaves the local network.
+- Users: multiple accounts with separate history, recommendations and Last.fm
+  links.
+- Platforms: Linux amd64 and arm64. Requires ffmpeg and ffprobe.
+
+## Comparisons
+
+- **Navidrome**: both are open-source, single-binary Subsonic servers over
+  SQLite. Navidrome is the mature, minimal choice for a fast server with
+  hand-curated playlists. Soncore adds local audio analysis, semantic
+  similarity, the acoustic map, self-maintaining playlists and synced lyrics.
+- **Spotify / Tidal / Apple Music**: those provide a licensed catalogue Soncore
+  cannot and does not. Soncore replaces the discovery layer for a library you
+  own — recommendations, radio, playlists, lyrics and a mobile client — with no
+  subscription and no listening data leaving the house.
+
+## Links
+
+- [Landing page](https://soncore.net/): features, comparison table, FAQ, install.
+- [Source code](https://github.com/F1ammetta/soncore): Go + Rust, AGPL-3.0.
+- [Releases](https://github.com/F1ammetta/soncore/releases): Linux amd64/arm64
+  tarballs with SHA256SUMS.
+- [Documentation](https://github.com/F1ammetta/soncore/tree/main/docs):
+  architecture, decisions (ADRs), development log, web UI design.
+- [README](https://github.com/F1ammetta/soncore#readme): quick start and
+  screenshots.

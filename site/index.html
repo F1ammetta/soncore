@@ -3,28 +3,196 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Soncore — a self-hosted music server that listens</title>
+    <title>Soncore — self-hosted music server &amp; Navidrome alternative</title>
     <meta
       name="description"
-      content="Single-binary OpenSubsonic music server with local audio analysis, semantic similarity and self-maintaining playlists. Works with Symfonium. No telemetry, no cloud."
+      content="Single-binary, self-hosted OpenSubsonic music server with local audio analysis, sonic similarity and playlists that maintain themselves. AGPL-3.0, no cloud."
     />
+    <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1" />
+    <meta name="author" content="F1ammetta" />
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#0d1117" />
     <link rel="canonical" href="https://soncore.net/" />
+    <link rel="sitemap" type="application/xml" href="/sitemap.xml" />
+    <link rel="alternate" type="text/plain" title="Soncore for AI assistants" href="/llms.txt" />
     <link rel="icon" href="/assets/icons/icon-32.png?v=2" sizes="32x32" type="image/png" />
     <link rel="icon" href="/assets/icons/icon-192.png?v=2" sizes="192x192" type="image/png" />
     <link rel="apple-touch-icon" href="/assets/icons/icon-180.png?v=2" />
     <link rel="stylesheet" href="/styles.css" />
 
     <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Soncore" />
+    <meta property="og:locale" content="en_US" />
     <meta property="og:url" content="https://soncore.net/" />
-    <meta property="og:title" content="Soncore — a self-hosted music server that listens" />
+    <meta property="og:title" content="Soncore — self-hosted music server &amp; Navidrome alternative" />
     <meta
       property="og:description"
       content="One binary, SQLite, your files. Local audio analysis, CLAP similarity and playlists that maintain themselves. Symfonium-ready."
     />
     <meta property="og:image" content="https://soncore.net/assets/og.png?v=2" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Soncore: a self-hosted music server with sonic discovery" />
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Soncore — self-hosted music server &amp; Navidrome alternative" />
+    <meta
+      name="twitter:description"
+      content="Local audio analysis, sonic similarity and self-maintaining playlists for the music you own. One binary, SQLite, AGPL-3.0."
+    />
+    <meta name="twitter:image" content="https://soncore.net/assets/og.png?v=2" />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://soncore.net/#website",
+            "url": "https://soncore.net/",
+            "name": "Soncore",
+            "description": "Self-hosted OpenSubsonic music server with local audio analysis, sonic similarity and self-maintaining playlists.",
+            "inLanguage": "en",
+            "publisher": { "@id": "https://soncore.net/#creator" }
+          },
+          {
+            "@type": "Organization",
+            "@id": "https://soncore.net/#creator",
+            "name": "Soncore",
+            "url": "https://soncore.net/",
+            "sameAs": [
+              "https://github.com/F1ammetta/soncore",
+              "https://github.com/F1ammetta"
+            ]
+          },
+          {
+            "@type": "SoftwareApplication",
+            "@id": "https://soncore.net/#software",
+            "name": "Soncore",
+            "alternateName": "Soncore music server",
+            "applicationCategory": "MultimediaApplication",
+            "applicationSubCategory": "Music server",
+            "operatingSystem": "Linux",
+            "softwareVersion": "0.1.4",
+            "url": "https://soncore.net/",
+            "codeRepository": "https://github.com/F1ammetta/soncore",
+            "downloadUrl": "https://github.com/F1ammetta/soncore/releases/latest",
+            "license": "https://www.gnu.org/licenses/agpl-3.0.html",
+            "isAccessibleForFree": true,
+            "author": { "@id": "https://soncore.net/#creator" },
+            "description": "A single-binary, self-hosted OpenSubsonic music server that analyses every track locally — tempo, key, loudness, timbre and a CLAP embedding — then builds similar-track radio, an acoustic map and playlists that maintain themselves. Works with Symfonium, Feishin and any Subsonic client, and ships with its own web app.",
+            "keywords": "self-hosted music server, OpenSubsonic, Subsonic, Navidrome alternative, Spotify alternative, music streaming, audio analysis, music discovery, Symfonium",
+            "featureList": [
+              "OpenSubsonic 1.16.1 server (JSON and XML)",
+              "Local audio analysis: BPM, Camelot key, LUFS, energy, timbre",
+              "CLAP audio and text embeddings for sonic similarity",
+              "Self-maintaining playlists: For You, On Repeat, Fresh Finds, Rediscover",
+              "Acoustic map of the library",
+              "Smart mixes from a text prompt, publishable as Subsonic playlists",
+              "Synced lyrics from tags, sidecars, LRCLIB, NetEase and QQ",
+              "Built-in web app with mobile layout",
+              "Multiple users with separate history and recommendations",
+              "Last.fm scrobbling",
+              "One binary, SQLite, no containers, no telemetry"
+            ],
+            "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+          },
+          {
+            "@type": "FAQPage",
+            "@id": "https://soncore.net/#faq",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "What is Soncore?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Soncore is a single-binary, self-hosted OpenSubsonic music server. It analyses your own music files — tempo, key, loudness, timbre and a semantic audio embedding — and uses that analysis, plus what you actually play, to build similar-track radio, an acoustic map of the library and playlists that refresh themselves."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Is Soncore a good alternative to Navidrome?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes, if you want a self-hosted Subsonic server with discovery built in. Both are open source, single-binary music servers over SQLite; Navidrome is the mature, minimal option, while Soncore adds local audio analysis, sonic similarity, an acoustic map, self-maintaining playlists and synced lyrics. If you only need a fast Subsonic server and manage playlists yourself, Navidrome is a fine choice."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Can Soncore replace Spotify, Tidal or Apple Music?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "It replaces the parts of a streaming service that work on music you own: recommendations, radio, playlists, lyrics and a mobile client. It does not provide a music catalogue or a hosting service, so you need your own library — ripped CDs, purchased downloads or Bandcamp releases. If you want a catalogue you do not own, a streaming subscription is still the answer."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Which clients work with Soncore?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Any Subsonic or OpenSubsonic client: Symfonium is the reference client, and Feishin, Amperfy, Supersonic and others work too. Soncore also ships its own embedded web app, with a desktop layout and a phone layout, so the browser is a first-class client."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Do I need a GPU, cloud account or external database?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "No. Analysis is CPU-only and bounded — about 1.2 seconds per track on an Intel N150 — and everything is stored in a single SQLite file with sqlite-vec. There is no external database, message queue, container or account."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "What are the requirements?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Linux on amd64 or arm64, with ffmpeg and ffprobe installed. Building from source needs Go 1.26+ and, for the compute plane, Rust stable. The optional CLAP models add semantic search and prompt mixes; without them analysis and acoustic similarity still work."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Does Soncore work with multiple users?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Each account has its own play history, recommendations, playlists and Last.fm link. Admins can create, disable and reset accounts from the web app."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Does Soncore phone home?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "No telemetry. There are three optional outbound features, each switchable: missing cover art from Deezer or iTunes, lyrics from LRCLIB, NetEase or QQ, and Last.fm scrobbling. Without them the server never leaves your network."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Which audio formats are supported?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "FLAC, MP3, AAC/M4A, Ogg Vorbis, WAV, AIFF, WavPack and APE are indexed and streamed. Analysis covers the formats the Rust decoder handles; Opus files are indexed and streamed but not analysed. Streaming defaults to direct play; an explicit format request triggers an ffmpeg transcode."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Is Soncore open source?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes, under AGPL-3.0. Self-host and modify it freely; if you run a modified version as a network service, you have to offer its source. The optional CLAP model weights are Apache-2.0 data downloaded by make models and are not bundled."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How do I install Soncore?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Download a prebuilt Linux binary (amd64 or arm64) from the releases page, or build it with make build-embed. Install the binary, point a systemd unit at your music folder, and open the web app or connect Symfonium. The repository includes a systemd unit and an NGINX example."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
@@ -37,6 +205,7 @@
         </a>
         <nav aria-label="Main">
           <a href="#features">Features</a>
+          <a href="#why">Why self-host</a>
           <a href="#how">How it works</a>
           <a href="#compare">Compare</a>
           <a href="#install">Install</a>
@@ -50,20 +219,26 @@
       <section class="hero">
         <div class="wrap hero-grid">
           <div class="hero-copy">
-            <p class="eyebrow">Self-hosted · OpenSubsonic · AGPL-3.0</p>
-            <h1>Your library,<br />finally understood.</h1>
+            <p class="eyebrow">Self-hosted music server · OpenSubsonic · AGPL-3.0</p>
+            <h1>Self-hosted music server.<br /><span>Your library, finally understood.</span></h1>
             <p class="lede">
-              One binary. SQLite. Your files. Soncore analyses every track on the
-              machine that serves it, then turns what you actually play into
-              mixes, similar-track radio and playlists that maintain themselves.
+              Soncore is a single-binary, OpenSubsonic music server and a
+              discovery-first alternative to Navidrome. It analyses every track
+              on the machine that serves it, then turns what you actually play
+              into mixes, similar-track radio and playlists that maintain
+              themselves — a self-hosted answer to the recommendation layer of
+              Spotify, Tidal or Apple Music, for the library you own.
             </p>
             <div class="actions">
-              <a class="button" href="#install">Get started</a>
-              <a class="button ghost" href="https://github.com/F1ammetta/soncore">View on GitHub</a>
+              <a class="button" href="https://github.com/F1ammetta/soncore/releases/latest">Download Soncore</a>
+              <a class="button ghost" href="#install">Install guide</a>
             </div>
-            <p class="meta">
-              OpenSubsonic · Symfonium-ready · Linux amd64/arm64 · no telemetry, no cloud.
-            </p>
+            <dl class="facts">
+              <div><dt>License</dt><dd>AGPL-3.0</dd></div>
+              <div><dt>Runtime</dt><dd>One binary · SQLite</dd></div>
+              <div><dt>Clients</dt><dd>Symfonium · Feishin · web app</dd></div>
+              <div><dt>Platforms</dt><dd>Linux amd64 / arm64</dd></div>
+            </dl>
           </div>
 
           <div class="hero-visual" aria-hidden="true">
@@ -169,6 +344,17 @@
             </article>
             <article class="card">
               <div class="icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="7" cy="7" r="2"/><circle cx="17" cy="9" r="2"/><circle cx="9" cy="17" r="2"/><circle cx="17" cy="16" r="2"/><path d="M9 7h6M8 9l1 6M11 17h4M15 10l2 5"/></svg>
+              </div>
+              <h3>A map of your library</h3>
+              <p>
+                Two dimensions of the embedding space: zoom, colour by genre,
+                energy or key, and see a track's nearest neighbours as a
+                constellation instead of a list.
+              </p>
+            </article>
+            <article class="card">
+              <div class="icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3v10.5M9 6v6.5M15 6v6.5"/><circle cx="12" cy="16" r="3.2"/></svg>
               </div>
               <h3>Smart mixes you can publish</h3>
@@ -183,8 +369,9 @@
               </div>
               <h3>Lyrics without lock-in</h3>
               <p>
-                Embedded tags, <code>.lrc</code> sidecars, then a provider
-                waterfall with a negative cache. Synced when available.
+                Embedded tags, <code>.lrc</code>, <code>.srt</code> and
+                <code>.vtt</code> sidecars, then LRCLIB, NetEase and QQ — with a
+                timing nudge when a provider's version drifts.
               </p>
             </article>
             <article class="card">
@@ -194,14 +381,64 @@
               <h3>One process to run</h3>
               <p>
                 Go control plane, Rust compute plane, SQLite with
-                <code>sqlite-vec</code>, embedded Svelte UI. One file to back up.
+                <code>sqlite-vec</code>, an embedded Svelte web app. One file to
+                back up.
+              </p>
+            </article>
+            <article class="card">
+              <div class="icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10 19h4"/></svg>
+              </div>
+              <h3>A real web app, not a stub</h3>
+              <p>
+                Browse, search, playlists, queue, the acoustic map, lyrics and
+                telemetry — with a desktop and a phone layout — embedded in the
+                binary, no separate frontend to host.
               </p>
             </article>
           </div>
         </div>
       </section>
 
-      <section id="how" class="section alt">
+      <section id="why" class="section alt">
+        <div class="wrap">
+          <p class="eyebrow">Why self-host</p>
+          <h2 class="section-title">The alternative to renting your music back.</h2>
+          <div class="grid-2">
+            <article>
+              <h3>A self-hosted alternative to streaming subscriptions</h3>
+              <p>
+                If your collection already lives on a disk — ripped CDs,
+                Bandcamp releases, purchased downloads — Soncore gives you the
+                parts a subscription provides for that music: recommendations
+                that react to what you skip, radio from what a track sounds
+                like, lyrics, playlists that refresh, and a phone-friendly
+                client. There is no monthly fee, no catalogue to license, and
+                nothing to upload. It is not a replacement for a catalogue you
+                do not own.
+              </p>
+            </article>
+            <article>
+              <h3>A Navidrome alternative with a discovery layer</h3>
+              <p>
+                Navidrome is an excellent, mature Subsonic server; if you want a
+                small server and you curate your own playlists, use it. Soncore
+                targets the part after the server: local audio analysis, CLAP
+                embeddings, an acoustic map, self-maintaining playlists and
+                synced lyrics, all in the same single binary and still talking
+                OpenSubsonic to every client you already use.
+              </p>
+            </article>
+          </div>
+          <p class="footnote">
+            Self-hosting means owning the files, the database and the
+            recommendations. Soncore never asks for an account and never sends
+            listening data anywhere.
+          </p>
+        </div>
+      </section>
+
+      <section id="how" class="section">
         <div class="wrap">
           <p class="eyebrow">How it works</p>
           <h2 class="section-title">Two planes, one process.</h2>
@@ -231,7 +468,7 @@
         </div>
       </section>
 
-      <section id="compare" class="section">
+      <section id="compare" class="section alt">
         <div class="wrap">
           <p class="eyebrow">Compare</p>
           <h2 class="section-title">The shape of it.</h2>
@@ -242,9 +479,12 @@
               </thead>
               <tbody>
                 <tr><td>Your files, your server</td><td class="yes">✓</td><td class="yes">✓</td><td class="no">✗</td></tr>
+                <tr><td>Cost</td><td class="yes">free, AGPL-3.0</td><td class="yes">free, GPL-3.0</td><td class="no">monthly</td></tr>
                 <tr><td>Audio analysis (BPM/key/LUFS)</td><td class="yes">built in</td><td class="no">plugins</td><td class="yes">✓</td></tr>
                 <tr><td>Semantic similarity (audio + text)</td><td class="yes">local</td><td class="no">✗</td><td class="yes">✓</td></tr>
+                <tr><td>Acoustic map of the library</td><td class="yes">✓</td><td class="no">✗</td><td class="no">✗</td></tr>
                 <tr><td>Self-maintaining playlists</td><td class="yes">explained</td><td class="no">✗</td><td class="yes">opaque</td></tr>
+                <tr><td>Synced lyrics</td><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓</td></tr>
                 <tr><td>One process, SQLite</td><td class="yes">✓</td><td class="yes">✓</td><td class="no">n/a</td></tr>
                 <tr><td>Works offline / LAN-only</td><td class="yes">✓</td><td class="yes">✓</td><td class="no">✗</td></tr>
                 <tr><td>Your data leaves the house</td><td class="yes">never</td><td class="yes">never</td><td class="no">always</td></tr>
@@ -253,29 +493,35 @@
           </div>
           <p class="footnote">
             Comparison is about shape, not quality. Navidrome is excellent at
-            being a Subsonic server; Soncore adds the discovery layer.
+            being a Subsonic server; Soncore adds the discovery layer. A
+            streaming service is the right choice for a catalogue you do not
+            own.
           </p>
         </div>
       </section>
 
-      <section id="install" class="section alt">
+      <section id="install" class="section">
         <div class="wrap install-grid">
           <div>
             <p class="eyebrow">Install</p>
             <h2 class="section-title">One binary, one folder.</h2>
             <p>
-              Build with Go 1.26+ (Rust only for the compute plane), install the
-              binary, point a systemd unit at your music folder. The server never
-              runs Node.
+              Download a prebuilt Linux binary, or build with Go 1.26+ (Rust only
+              for the compute plane), install it, and point a systemd unit at
+              your music folder. The server never runs Node.
             </p>
             <p class="meta">
               Linux · amd64/arm64 · <code>ffmpeg</code>/<code>ffprobe</code> ·
-              ~500 MB RSS with embeddings
+              ~500 MB RSS with embeddings ·
+              <a href="https://github.com/F1ammetta/soncore/releases/latest">latest release</a>
             </p>
           </div>
           <div class="terminal" aria-label="Install commands">
             <div class="terminal-bar"><i></i><i></i><i></i><span>shell</span></div>
-            <pre><code><span class="c"># build: Go + Rust + ONNX Runtime</span>
+            <pre><code><span class="c"># prebuilt binary (amd64/arm64) from the releases page</span>
+curl -LO https://github.com/F1ammetta/soncore/releases/latest/download/SHA256SUMS.txt
+
+<span class="c"># or build: Go + Rust + ONNX Runtime</span>
 git clone https://github.com/F1ammetta/soncore
 cd soncore
 make build-embed
@@ -289,48 +535,114 @@ sudo systemctl enable --now soncore</code></pre>
         </div>
       </section>
 
-      <section id="faq" class="section">
+      <section id="faq" class="section alt">
         <div class="wrap narrow">
           <p class="eyebrow">FAQ</p>
           <h2 class="section-title">The usual questions.</h2>
           <details>
-            <summary>Do I need a GPU?</summary>
-            <p>No. Analysis is CPU-only and bounded — roughly 1.2 s per track on an Intel N150.</p>
-          </details>
-          <details>
-            <summary>Does it work with Symfonium?</summary>
+            <summary>What is Soncore?</summary>
             <p>
-              It is the reference client. JSON and XML, token/legacy/API-key
-              auth, real playlists, scrobbling and playback reports.
+              Soncore is a single-binary, self-hosted OpenSubsonic music server.
+              It analyses your own music files — tempo, key, loudness, timbre and
+              a semantic audio embedding — and uses that analysis, plus what you
+              actually play, to build similar-track radio, an acoustic map of the
+              library and playlists that refresh themselves.
             </p>
           </details>
           <details>
-            <summary>Does it phone home?</summary>
+            <summary>Is Soncore a good alternative to Navidrome?</summary>
             <p>
-              No telemetry. Optional outbound calls: cover art
-              (Deezer/iTunes), lyrics providers, and Last.fm scrobbling — each
-              switchable.
+              Yes, if you want a self-hosted Subsonic server with discovery built
+              in. Both are open source, single-binary music servers over SQLite;
+              Navidrome is the mature, minimal option, while Soncore adds local
+              audio analysis, sonic similarity, an acoustic map, self-maintaining
+              playlists and synced lyrics. If you only need a fast Subsonic
+              server and manage playlists yourself, Navidrome is a fine choice.
             </p>
           </details>
           <details>
-            <summary>Can two people use it?</summary>
+            <summary>Can Soncore replace Spotify, Tidal or Apple Music?</summary>
             <p>
-              Yes: accounts have their own history, playlists and scrobbling.
-              Collaborative two-user playlists are on the backlog.
+              It replaces the parts of a streaming service that work on music you
+              own: recommendations, radio, playlists, lyrics and a mobile client.
+              It does not provide a music catalogue or a hosting service, so you
+              need your own library — ripped CDs, purchased downloads or Bandcamp
+              releases. If you want a catalogue you do not own, a streaming
+              subscription is still the answer.
             </p>
           </details>
           <details>
-            <summary>Do I need the model files?</summary>
+            <summary>Which clients work with Soncore?</summary>
             <p>
-              No. Without them the server still analyses and serves acoustic
-              similarity; the CLAP models add semantic search and prompt mixes.
+              Any Subsonic or OpenSubsonic client: Symfonium is the reference
+              client, and Feishin, Amperfy, Supersonic and others work too.
+              Soncore also ships its own embedded web app, with a desktop layout
+              and a phone layout, so the browser is a first-class client.
             </p>
           </details>
           <details>
-            <summary>Is it open source?</summary>
+            <summary>Do I need a GPU, cloud account or external database?</summary>
             <p>
-              Yes — AGPL-3.0. Self-host and modify freely; a hosted modified
-              version has to publish its changes.
+              No. Analysis is CPU-only and bounded — about 1.2 seconds per track
+              on an Intel N150 — and everything is stored in a single SQLite file
+              with <code>sqlite-vec</code>. There is no external database,
+              message queue, container or account.
+            </p>
+          </details>
+          <details>
+            <summary>What are the requirements?</summary>
+            <p>
+              Linux on amd64 or arm64, with <code>ffmpeg</code> and
+              <code>ffprobe</code> installed. Building from source needs Go 1.26+
+              and, for the compute plane, Rust stable. The optional CLAP models
+              add semantic search and prompt mixes; without them analysis and
+              acoustic similarity still work.
+            </p>
+          </details>
+          <details>
+            <summary>Does Soncore work with multiple users?</summary>
+            <p>
+              Yes. Each account has its own play history, recommendations,
+              playlists and Last.fm link. Admins can create, disable and reset
+              accounts from the web app.
+            </p>
+          </details>
+          <details>
+            <summary>Does Soncore phone home?</summary>
+            <p>
+              No telemetry. There are three optional outbound features, each
+              switchable: missing cover art from Deezer or iTunes, lyrics from
+              LRCLIB, NetEase or QQ, and Last.fm scrobbling. Without them the
+              server never leaves your network.
+            </p>
+          </details>
+          <details>
+            <summary>Which audio formats are supported?</summary>
+            <p>
+              FLAC, MP3, AAC/M4A, Ogg Vorbis, WAV, AIFF, WavPack and APE are
+              indexed and streamed. Analysis covers the formats the Rust decoder
+              handles; Opus files are indexed and streamed but not analysed.
+              Streaming defaults to direct play; an explicit format request
+              triggers an ffmpeg transcode.
+            </p>
+          </details>
+          <details>
+            <summary>Is Soncore open source?</summary>
+            <p>
+              Yes, under AGPL-3.0. Self-host and modify it freely; if you run a
+              modified version as a network service, you have to offer its
+              source. The optional CLAP model weights are Apache-2.0 data
+              downloaded by <code>make models</code> and are not bundled.
+            </p>
+          </details>
+          <details>
+            <summary>How do I install Soncore?</summary>
+            <p>
+              Download a prebuilt Linux binary (amd64 or arm64) from the releases
+              page, or build it with <code>make build-embed</code>. Install the
+              binary, point a systemd unit at your music folder, and open the web
+              app or connect Symfonium. The repository includes a systemd unit
+              and an NGINX example.
             </p>
           </details>
         </div>
