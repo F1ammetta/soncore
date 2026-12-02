@@ -45,6 +45,7 @@ type Handler struct {
 	// the maps are created on first use so a zero Handler still works.
 	infoMu    sync.Mutex
 	infoCache map[string]infoEntry
+	infoWarn  sync.Once
 }
 
 type endpoint func(w http.ResponseWriter, r *http.Request, p *auth.Principal, q params)

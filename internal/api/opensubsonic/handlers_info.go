@@ -2,6 +2,7 @@ package opensubsonic
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -159,6 +160,7 @@ func (h *Handler) cachedArtistInfo(r *http.Request, name string) *scrobble.Artis
 		defer cancel()
 		got, err := client.ArtistInfo(ctx, name)
 		if err != nil {
+			h.warnLastFMOnce(err)
 			h.Log.Debug("last.fm artist info", "artist", name, "err", err)
 		} else {
 			info = got
@@ -183,6 +185,7 @@ func (h *Handler) cachedAlbumInfo(r *http.Request, artist, album string) *scrobb
 		defer cancel()
 		got, err := client.AlbumInfo(ctx, artist, album)
 		if err != nil {
+			h.warnLastFMOnce(err)
 			h.Log.Debug("last.fm album info", "artist", artist, "album", album, "err", err)
 		} else {
 			info = got
@@ -190,6 +193,20 @@ func (h *Handler) cachedAlbumInfo(r *http.Request, artist, album string) *scrobb
 	}
 	h.infoStore(key, infoEntry{album: info, expires: h.infoExpiry(info != nil)})
 	return info
+}
+
+// warnLastFMOnce surfaces a permanent Last.fm failure (bad key, or a key whose
+// owner has no Pro subscription, which the wiki methods require). Without it
+// every artist page is silently blank and the reason is invisible.
+func (h *Handler) warnLastFMOnce(err error) {
+	var apiErr *scrobble.APIError
+	if !errors.As(err, &apiErr) || !apiErr.Permanent() {
+		return
+	}
+	h.infoWarn.Do(func() {
+		h.Log.Warn("last.fm info unavailable; artist and album info will be empty",
+			"err", err)
+	})
 }
 
 func (h *Handler) infoExpiry(hit bool) time.Time {

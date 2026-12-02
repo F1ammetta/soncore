@@ -14,10 +14,12 @@ and Web UI session JWTs.
   `getArtistInfo`, `getArtistInfo2`, `getAlbumInfo`, `getAlbumInfo2`,
   `search`, `search2`, `search3`
 
-  The info methods return biographies and album notes from Last.fm when
-  `SONCORE_LASTFM_API_KEY` is set (cached for a day, 4 s budget). Similar
-  artists are resolved to local library entries so clients can navigate them.
-  Without a key they still answer with a valid, empty payload.
+  The info methods return biographies, album notes and images from Last.fm
+  when `SONCORE_LASTFM_API_KEY` is set (cached for a day, 4 s budget, and the
+  wiki methods require a Pro-subscribed key). Similar artists are resolved to
+  local library entries so clients can navigate them. Without a working key
+  they still answer with a valid, empty payload — and the server logs the
+  reason once at startup instead of failing the request.
 * **Media** — `stream`, `download`, `getCoverArt`, `getAvatar`,
   `getTranscodeDecision`, `getTranscodeStream`
 * **Annotations / telemetry** — `star`, `unstar`, `setRating`, `scrobble`,
