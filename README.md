@@ -41,7 +41,7 @@ Subsonic client.
 <table>
   <tr>
     <td width="50%"><img src="docs/assets/screens/now-playing.jpg" alt="Now playing with synced lyrics" width="100%"></td>
-    <td width="50%"><img src="docs/assets/screens/acoustic-map.jpg" alt="Acoustic map of the library with cluster regions, a selected track and its nearest neighbours highlighted" width="100%"></td>
+    <td width="50%"><img src="docs/assets/screens/acoustic-map.jpg" alt="Acoustic map of the library with cluster regions, labels and explained variance" width="100%"></td>
   </tr>
   <tr>
     <td><img src="docs/assets/screens/smart-mix.jpg" alt="Smart mix editor with harmonic ordering and per-transition key and tempo" width="100%"></td>
@@ -58,7 +58,7 @@ Subsonic client.
   &nbsp;
   <img src="docs/assets/screens/mobile-now-playing.jpg" alt="Soncore on a phone: now playing with lyrics" width="23%">
   &nbsp;
-  <img src="docs/assets/screens/mobile-acoustic-map.jpg" alt="Soncore on a phone: acoustic map with cluster regions and a selected track" width="23%">
+  <img src="docs/assets/screens/mobile-acoustic-map.jpg" alt="Soncore on a phone: acoustic map with cluster regions and labels" width="23%">
   &nbsp;
   <img src="docs/assets/screens/mobile-library.jpg" alt="Soncore on a phone: library" width="23%">
 </p>

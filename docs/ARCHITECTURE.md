@@ -592,8 +592,9 @@ analysed feature each axis correlates with most strongly.
 Clusters are computed by deterministic k-means on the **full** vectors, not the
 2D shadow; their labels come from the most common genre (with a second genre or
 artist when two regions would otherwise share a name). The UI draws low zoom as
-alpha-accumulated points with cluster hulls and region labels, and high zoom as
-individual points with track labels. Neighbours are requested for the map's
+alpha-accumulated points with a label and colour dot for every cluster and hull
+outlines on the largest few, and high zoom as individual points with track
+labels. Neighbours are requested for the map's
 own space (an acoustic map must not paint CLAP neighbours on it) and drawn as
 seed→neighbour lines. The map also has a text filter, a full list fallback,
 fit/focus controls, and keyboard pan/zoom/select. The result is cached for
