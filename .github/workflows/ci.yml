@@ -59,6 +59,9 @@ jobs:
       - name: Type and Svelte checks
         working-directory: web
         run: npm run check
+      - name: Unit tests
+        working-directory: web
+        run: npm test
       - name: Build
         working-directory: web
         run: npm run build

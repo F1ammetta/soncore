@@ -11,6 +11,34 @@ tempo, harmony, and lyrics — instead of a grid of album covers.
 
 ---
 
+## 0. Current state (read this first)
+
+The UI is now a working client, not a demo. What exists today:
+
+* **Browse** — library tabs for tracks/albums/artists/genres/favourites with
+  filter, sort, paging and a matching total; album, artist and track detail
+  pages; similar tracks and an analysis panel with re-analysis.
+* **Search** — `Cmd+K` / `/` modal and a full `/search?q=` page, grouped by
+  tracks, albums and artists.
+* **Playback** — one audio owner with queue editing (play next, add, reorder,
+  remove, clear), server-persisted queue, media-session actions, retry on
+  failure, mobile seek, keyboard transport.
+* **Playlists** — list, create, rename, reorder, delete, custom cover upload,
+  and the server-generated playlists with their reasons.
+* **Smart mixes** — prompt preserved and editable in the editor, recompute,
+  publish/unpublish, refresh cadence.
+* **Telemetry and settings** — analysis/embedding coverage, scan status and
+  trigger, playback history, quality selector, server version.
+* **Accessibility** — AA contrast, visible focus rings, `aria-current`,
+  dialog semantics with focus trap and Escape, live region for track changes,
+  skip link, labelled controls.
+* **Mobile** — bottom navigation, full dock with seek, 44 px targets, safe-area
+  padding.
+
+Still roadmap (tracked in `docs/BACKLOG.md` and the list at the end of this
+document): the `/explore` acoustic map, waveform/spectrum visualisers,
+gapless playback, offline PWA shell, and precompressed assets.
+
 ## 1. Stack decision: Svelte 5 + Tailwind, embedded in the Go binary
 
 **Decision:** Svelte 5 (Runes) + TypeScript + Vite + Tailwind CSS v4, compiled
@@ -134,16 +162,20 @@ exposed by any endpoint yet**. M4 must add it (see §7).
 
 | Route | Purpose |
 |---|---|
-| `/` | Vibe Home — prompt bar, Smart Mix cards, sonic seeds, jump-back-in |
-| `/explore` | Library grids **and** 2D acoustic map (toggle) |
-| `/artists/:id`, `/albums/:id`, `/tracks` | Conventional browse |
-| `/mixes/:id` | Smart Mix editor (weights, ranges, transition preview) |
-| `/playlists/:id` | Playlist view + reorder |
-| `/now-playing` | Immersive full-screen: cover, ambient aura, synced lyrics |
-| `/stats` | Completion leaderboards, skip analysis, indexer/analysis queue |
-| `/users` | Admin: account list, create users, reset passwords, enable/disable |
-| `/search` | Full-screen search (also `Cmd+K` modal) |
-| `/settings` | Server URL, transcode quality, theme, lyrics language |
+| `/` | Vibe Home — prompt bar with chips, preview, For You, jump-back-in (from play history), recently added |
+| `/library` | Tracks / albums / artists / genres / favourites, with search, sort, filters and paging |
+| `/search?q=` | Full results page; `Cmd+K` or `/` opens the modal anywhere |
+| `/albums/:id` | Cover, metadata, play/enqueue, track list |
+| `/artists/:id` | Albums and top songs |
+| `/tracks/:id` | Metadata, analysis (features, similarity components, neighbours), lyrics, re-analyse |
+| `/playlists`, `/playlists/:id` | List, create, rename, reorder, remove, delete, custom cover |
+| `/mixes`, `/mixes/:id` | Prompt and filters, recompute, publish/unpublish, refresh cadence |
+| `/now-playing` | Full-screen: cover, ambient aura, scrubber, transport, star, queue, synced lyrics |
+| `/stats` | Library and listening counters, analysis coverage, scan status, history |
+| `/settings` | Scan trigger, coverage, quality, server version |
+| `/users` | Admin: accounts, create/reset/enable |
+| `/connections` | Last.fm linking |
+| `/explore` | **Not built** (acoustic map; needs the server-side projection) |
 
 `/` must not be a wall of "recently added". Recent items are a compact shelf
 below the fold; discovery is the hero.
@@ -183,20 +215,21 @@ below the fold; discovery is the hero.
 
 ### Centre zone — transport
 
-* Shuffle: two modes — **acoustic** (sonic neighbours) and **pure random**.
+* Shuffle: one mode today (**random**); the acoustic-shuffle mode remains a
+  roadmap item because it needs a server-side neighbour walk per transition.
 * Prev / Play / Next; Next triggers skip telemetry when < 25 % played.
 * Repeat off / all / one.
-* Scrubber: elapsed/total in tabular-nums, buffered range, click/drag seek mapped
-  to an HTTP Range request on `/rest/stream`.
+* Scrubber: elapsed/total in tabular-nums, buffered range, click/drag seek
+  (available on phones too) mapped to an HTTP Range request on `/rest/stream`.
 * Keyboard: `Space`, `←/→` (5 s), `Shift+←/→` (30 s), `M`, `S`.
 
 ### Right zone — context
 
-* **Instant Sonic Radio** (✦): appends ~20 harmonically matched tracks via
-  `getSimilarSongs2` (or `getSonicSimilarTracks` when scores are needed).
+* **Instant Sonic Radio** (✦) is roadmap; similar tracks are reachable from a
+  track page today (`getSimilarSongs2`).
 * Lyrics toggle: split view on desktop, full screen on mobile.
-* Queue drawer: upcoming tracks with a transition badge between entries
-  (`Smooth key match`, `+2 BPM`, `Tempo ramp`, `Key clash`).
+* Queue drawer: upcoming tracks with reorder, remove and clear; the mix editor
+  shows per-transition key/tempo deltas.
 * Volume: logarithmic slider, mute.
 * Quality selector: Direct Play / Opus 160k / Opus 96k — maps to
   `stream?format=opus&maxBitRate=160|96`, and the effect is visible immediately
@@ -355,24 +388,26 @@ Each step must keep `make build` working without Node installed.
 
 ## 12. Implemented pages
 
-* **Vibe Home** — prompt bar with chips, mix preview showing what the parser
-  applied, save-as-mix, a **For You** shelf of self-updating playlists, and a
-  "jump back in" shelf.
-* **Library** — tracks with BPM/key/quality badges, plus album and artist views.
-* **Smart Mixes** — list, create and edit (diversity / energy / BPM) with a
-  regenerated track list and per-transition key and tempo deltas. **Publish to
-  Subsonic** turns a mix into a real playlist, with a refresh cadence.
-* **Now Playing** — immersive cover, ambient colour from the artwork, acoustic
-  metadata, time-synced lyrics with click-to-seek.
-* **Telemetry** — library coverage, recent plays with completion and skip,
-  completion leaderboard, skip rate.
-* **For You** — up to ten generated playlists with covers and a one-line reason
-  each; On Repeat, skip vetoes and star boosts.
-* **Connections** — link an account to Last.fm; plays are queued, retried and
-  submitted once.
-* **Users** (admin) — create accounts for the web app and Symfonium, generate or
-  reset passwords, toggle admin/disabled. Each account has its own history and
-  recommendations; new accounts get playlists within seconds.
+* **Vibe Home** — prompt bar with chips, ordered preview with its applied
+  signals, save-as-mix, For You shelf (links to the real playlists),
+  jump-back-in from play history, recently added albums.
+* **Library** — tracks with acoustic badges and row actions, albums, artists,
+  genres and favourites; text filter, sort (title/artist/album/newest/plays/
+  duration), favourites toggle and "load more" paging with a true total.
+* **Search** — modal and page; tracks, albums and artists; keyboard navigation.
+* **Album / artist / track** — detail pages with play, queue, favourite,
+  similar tracks, analysis components and re-analysis.
+* **Playlists** — create, rename, reorder (move up/down), remove, delete, and
+  custom cover upload/reset. Generated playlists are read-only and explain why.
+* **Smart Mixes** — the prompt is visible and editable, so a saved prompt mix
+  keeps regenerating through the hybrid retriever; recompute, publish,
+  unpublish, refresh interval and delete.
+* **Now Playing** — immersive cover with ambient colour, scrubber, full
+  transport, favourite, queue, synced lyrics with click-to-seek, back to the
+  previous page.
+* **Telemetry / Settings** — analysis and embedding coverage, scan status and
+  trigger, playback history, most played, quality selector, server version.
+* **Users / Connections** — accounts and Last.fm linking, unchanged.
 
 Playback uses one `<audio>` element with `navigator.mediaSession`, scrobbling at
 start and at 50 %/240 s, and a quality selector between direct play and Opus

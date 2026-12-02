@@ -1,8 +1,13 @@
 <script lang="ts">
+  import { onMount } from 'svelte'
+  import { setPageTitle } from '../lib/title.svelte'
   import { api, type Artist, type Mix, type MixStep } from '../lib/api'
   import { player } from '../lib/player.svelte'
-  import { router } from '../lib/router.svelte'
-  import TrackTable from '../components/TrackTable.svelte'
+  import { followLink, router } from '../lib/router.svelte'
+  import { toast } from '../lib/toast.svelte'
+  import Modal from '../components/Modal.svelte'
+  import Skeleton from '../components/Skeleton.svelte'
+  import TrackList from '../components/TrackList.svelte'
 
   let { id }: { id: string } = $props()
 
@@ -12,23 +17,27 @@
   let artists = $state<Artist[]>([])
   let loading = $state(true)
   let saving = $state(false)
+  let busy = $state(false)
   let playlistId = $state('')
-  let publishBusy = $state(false)
-  let publishMsg = $state<string | null>(null)
   let error = $state<string | null>(null)
   let dirty = $state(false)
+  let confirmingDelete = $state(false)
 
-  // Editable copies; the server is the source of truth until Save.
   let name = $state('')
+  let promptText = $state('')
   let diversity = $state(0.45)
   let energyMin = $state<number | null>(null)
   let energyMax = $state<number | null>(null)
   let bpmMin = $state<number | null>(null)
   let bpmMax = $state<number | null>(null)
+  let refreshInterval = $state(0)
 
-  $effect(() => {
-    const wanted = id
-    void load(wanted)
+  onMount(() => {
+    void load(id)
+    void api
+      .artists()
+      .then((res) => (artists = res.artists))
+      .catch(() => {})
   })
 
   async function load(mixId: string) {
@@ -41,14 +50,15 @@
       space = res.space
       playlistId = res.playlistId ?? ''
       name = res.mix.name
+      promptText = res.mix.promptText ?? ''
       diversity = res.mix.diversityFactor
       energyMin = res.mix.energyMin ?? null
       energyMax = res.mix.energyMax ?? null
       bpmMin = res.mix.bpmMin ?? null
       bpmMax = res.mix.bpmMax ?? null
+      refreshInterval = res.mix.refreshIntervalMins
       dirty = false
-
-      if (artists.length === 0) artists = (await api.artists()).artists
+      setPageTitle(res.mix.name || 'Mix')
     } catch (err) {
       error = err instanceof Error ? err.message : 'could not load the mix'
     } finally {
@@ -56,49 +66,8 @@
     }
   }
 
-  async function publish() {
-    if (!mix) return
-    publishBusy = true
-    publishMsg = null
-    try {
-      const res = await api.publishMix(mix.id)
-      playlistId = res.playlistId
-      publishMsg = `Published as a Subsonic playlist (${res.trackCount} tracks)`
-    } catch (err) {
-      publishMsg = err instanceof Error ? err.message : 'publish failed'
-    } finally {
-      publishBusy = false
-    }
-  }
-
-  async function unpublish() {
-    if (!mix || !confirm('Remove the Subsonic playlist for this mix?')) return
-    publishBusy = true
-    publishMsg = null
-    try {
-      await api.unpublishMix(mix.id)
-      playlistId = ''
-      publishMsg = 'Playlist removed'
-    } catch (err) {
-      publishMsg = err instanceof Error ? err.message : 'unpublish failed'
-    } finally {
-      publishBusy = false
-    }
-  }
-
-  async function refreshPublished() {
-    if (!mix) return
-    publishBusy = true
-    publishMsg = null
-    try {
-      const res = await api.refreshMix(mix.id)
-      publishMsg = `Playlist regenerated (${res.trackCount} tracks)`
-      await load(mix.id)
-    } catch (err) {
-      publishMsg = err instanceof Error ? err.message : 'refresh failed'
-    } finally {
-      publishBusy = false
-    }
+  function markDirty() {
+    dirty = true
   }
 
   async function save() {
@@ -108,13 +77,17 @@
     try {
       await api.updateMix(mix.id, {
         name,
+        // Always send the prompt: it is what makes a prompt mix regenerate the
+        // same way, and the field is visible in this editor.
+        promptText,
         diversityFactor: diversity,
-        refreshIntervalMins: mix.refreshIntervalMins,
+        refreshIntervalMins: refreshInterval,
         energyMin: energyMin ?? undefined,
         energyMax: energyMax ?? undefined,
         bpmMin: bpmMin ?? undefined,
         bpmMax: bpmMax ?? undefined,
       })
+      toast.success('Mix saved')
       await load(mix.id)
     } catch (err) {
       error = err instanceof Error ? err.message : 'could not save'
@@ -123,9 +96,74 @@
     }
   }
 
+  async function publish() {
+    if (!mix) return
+    busy = true
+    try {
+      const res = await api.publishMix(mix.id)
+      playlistId = res.playlistId
+      toast.success(`Published a ${res.trackCount}-track playlist`)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'publish failed')
+    } finally {
+      busy = false
+    }
+  }
+
+  async function unpublish() {
+    if (!mix) return
+    busy = true
+    try {
+      await api.unpublishMix(mix.id)
+      playlistId = ''
+      toast.success('Playlist removed')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'unpublish failed')
+    } finally {
+      busy = false
+    }
+  }
+
+  async function refreshPublished() {
+    if (!mix) return
+    busy = true
+    try {
+      const res = await api.refreshMix(mix.id)
+      toast.success(`Playlist regenerated (${res.trackCount} tracks)`)
+      await load(mix.id)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'refresh failed')
+    } finally {
+      busy = false
+    }
+  }
+
+  async function regenerate() {
+    if (!mix) return
+    if (dirty) {
+      toast.push('Save your changes first, then regenerate.')
+      return
+    }
+    await load(mix.id)
+    toast.success('Recomputed from the saved definition')
+  }
+
+  async function destroy() {
+    if (!mix) return
+    busy = true
+    try {
+      await api.deleteMix(mix.id)
+      toast.success('Mix deleted')
+      router.go('/mixes')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'could not delete the mix')
+    } finally {
+      busy = false
+    }
+  }
+
   function playAll() {
-    if (steps.length === 0) return
-    player.setQueue(steps.map((s) => s.track), 0)
+    if (steps.length > 0) player.setQueue(steps.map((s) => s.track), 0)
   }
 
   const seedNames = $derived(
@@ -140,95 +178,117 @@
   }
 </script>
 
-<div class="mx-auto max-w-5xl px-4 py-6 sm:px-6">
-  <button type="button" onclick={() => router.go('/mixes')} class="mb-4 text-xs text-ink-faint hover:text-accent">
+<div class="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6">
+  <button type="button" onclick={() => router.go('/mixes')} class="mb-4 text-xs text-ink-dim hover:text-accent">
     ← All mixes
   </button>
 
-  {#if error}
-    <p class="mb-3 text-xs text-red-400">{error}</p>
-  {/if}
-
-  {#if loading || !mix}
-    <p class="py-10 text-center text-sm text-ink-faint">Loading…</p>
-  {:else}
+  {#if loading}
+    <Skeleton rows={6} />
+  {:else if error && !mix}
+    <div class="rounded-xl border border-red-500/30 bg-red-950/20 px-4 py-3 text-sm text-red-200">
+      {error}
+      <button type="button" class="ml-2 text-xs underline" onclick={() => void load(id)}>Retry</button>
+    </div>
+  {:else if mix}
     <header class="mb-5 flex flex-wrap items-end justify-between gap-3">
       <div class="min-w-0">
-        <h1 class="truncate text-2xl font-semibold tracking-tight text-ink">{name || 'Untitled mix'}</h1>
+        <h1 id="page-title" tabindex="-1" class="truncate text-xl font-semibold tracking-tight text-ink outline-none sm:text-2xl">
+          {name || 'Untitled mix'}
+        </h1>
         <p class="mt-1 text-sm text-ink-dim">
-          {steps.length} tracks · {space} space
-          {#if seedNames.length}· seeds: {seedNames.join(', ')}{/if}
+          {steps.length} tracks · {space} space{#if seedNames.length} · seeds: {seedNames.slice(0, 3).join(', ')}{/if}
         </p>
+        {#if promptText}
+          <p class="mt-1 max-w-2xl truncate text-xs italic text-ink-dim">“{promptText}”</p>
+        {/if}
       </div>
       <div class="flex flex-wrap items-center gap-2">
         {#if playlistId}
-          <span class="rounded-full bg-accent/10 px-2 py-1 text-[11px] text-accent" title={playlistId}>
-            In Subsonic
-          </span>
+          <a
+            href="/playlists/{playlistId}"
+            onclick={(e) => followLink(e, `/playlists/${playlistId}`)}
+            class="rounded-full bg-accent/10 px-2 py-1 text-[11px] text-accent hover:bg-accent/20"
+          >In Subsonic</a>
           <button
             type="button"
             onclick={refreshPublished}
-            disabled={publishBusy}
+            disabled={busy}
             class="rounded-lg border border-line px-3 py-1.5 text-xs text-ink-dim hover:border-accent/40 hover:text-accent disabled:opacity-40"
-          >
-            Refresh playlist
-          </button>
+          >Refresh playlist</button>
           <button
             type="button"
             onclick={unpublish}
-            disabled={publishBusy}
-            class="rounded-lg border border-line px-3 py-1.5 text-xs text-ink-faint hover:border-red-400/40 hover:text-red-400 disabled:opacity-40"
-          >
-            Unpublish
-          </button>
+            disabled={busy}
+            class="rounded-lg border border-line px-3 py-1.5 text-xs text-ink-dim hover:border-red-500/40 hover:text-red-300 disabled:opacity-40"
+          >Unpublish</button>
         {:else}
           <button
             type="button"
             onclick={publish}
-            disabled={publishBusy || steps.length === 0}
+            disabled={busy || steps.length === 0}
             class="rounded-lg border border-accent/40 bg-accent/10 px-3 py-1.5 text-xs font-medium text-accent hover:bg-accent/20 disabled:opacity-40"
-            title="Create a real Subsonic playlist so Symfonium can play it"
-          >
-            {publishBusy ? 'Publishing…' : 'Publish to Subsonic'}
-          </button>
+          >{busy ? 'Publishing…' : 'Publish to Subsonic'}</button>
         {/if}
         <button
           type="button"
           onclick={playAll}
           disabled={steps.length === 0}
           class="rounded-lg bg-accent/15 px-3 py-1.5 text-xs font-medium text-accent hover:bg-accent/25 disabled:opacity-40"
-        >
-          Play all
-        </button>
+        >Play all</button>
+        <button
+          type="button"
+          onclick={regenerate}
+          class="rounded-lg border border-line px-3 py-1.5 text-xs text-ink-dim hover:border-accent/40 hover:text-accent"
+        >Recompute</button>
         <button
           type="button"
           onclick={save}
           disabled={saving || !dirty}
           class="rounded-lg border border-line px-3 py-1.5 text-xs text-ink-dim hover:border-accent/40 hover:text-accent disabled:opacity-40"
+        >{saving ? 'Saving…' : 'Save'}</button>
+        <button
+          type="button"
+          onclick={() => (confirmingDelete = true)}
+          class="rounded-lg border border-line px-2 py-1.5 text-xs text-ink-dim hover:border-red-500/40 hover:text-red-300"
+          aria-label="Delete mix"
         >
-          {saving ? 'Saving…' : 'Save'}
+          <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <path d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13" />
+          </svg>
         </button>
       </div>
     </header>
 
-    {#if publishMsg}
-      <p class="mb-3 text-xs text-ink-dim">{publishMsg}</p>
+    {#if error}
+      <p class="mb-3 text-xs text-red-300" role="alert">{error}</p>
     {/if}
 
-    <section class="mb-6 grid grid-cols-1 gap-4 rounded-xl border border-line bg-surface-1/50 p-4 sm:grid-cols-2">
+    <section class="mb-6 grid grid-cols-1 gap-4 rounded-xl border border-line bg-surface-1/50 p-4 sm:grid-cols-2" aria-label="Mix definition">
       <label class="block sm:col-span-2">
         <span class="mb-1 block text-xs text-ink-dim">Name</span>
         <input
           bind:value={name}
-          oninput={() => (dirty = true)}
+          oninput={markDirty}
           class="w-full rounded-lg border border-line bg-surface-0 px-3 py-1.5 text-sm text-ink outline-none focus:border-accent/60"
         />
       </label>
 
       <label class="block sm:col-span-2">
+        <span class="mb-1 block text-xs text-ink-dim">Prompt (regenerates the mix through the hybrid retriever)</span>
+        <textarea
+          bind:value={promptText}
+          oninput={markDirty}
+          rows="2"
+          placeholder="e.g. ethereal forest folk, late-night Cure"
+          class="w-full resize-y rounded-lg border border-line bg-surface-0 px-3 py-1.5 text-sm text-ink outline-none focus:border-accent/60"
+        ></textarea>
+      </label>
+
+      <label class="block sm:col-span-2">
         <span class="mb-1 flex items-center justify-between text-xs text-ink-dim">
           <span>Diversity</span>
-          <span class="font-mono text-ink-faint">{Math.round(diversity * 100)}%</span>
+          <span class="font-mono text-ink-dim">{Math.round(diversity * 100)}%</span>
         </span>
         <input
           type="range"
@@ -238,13 +298,11 @@
           value={diversity}
           oninput={(e) => {
             diversity = Number((e.currentTarget as HTMLInputElement).value)
-            dirty = true
+            markDirty()
           }}
           class="w-full"
         />
-        <span class="mt-1 block text-[11px] text-ink-faint">
-          0% stays on the seed; 100% explores.
-        </span>
+        <span class="mt-1 block text-[11px] text-ink-dim">0% stays on the seed; 100% explores.</span>
       </label>
 
       <div class="grid grid-cols-2 gap-3">
@@ -252,7 +310,7 @@
           <span class="mb-1 block text-xs text-ink-dim">Energy min</span>
           <input
             type="number" min="0" max="1" step="0.05" value={energyMin ?? ''}
-            oninput={(e) => { energyMin = num(e); dirty = true }}
+            oninput={(e) => { energyMin = num(e); markDirty() }}
             class="w-full rounded-lg border border-line bg-surface-0 px-2 py-1.5 text-sm text-ink outline-none focus:border-accent/60"
           />
         </label>
@@ -260,7 +318,26 @@
           <span class="mb-1 block text-xs text-ink-dim">Energy max</span>
           <input
             type="number" min="0" max="1" step="0.05" value={energyMax ?? ''}
-            oninput={(e) => { energyMax = num(e); dirty = true }}
+            oninput={(e) => { energyMax = num(e); markDirty() }}
+            class="w-full rounded-lg border border-line bg-surface-0 px-2 py-1.5 text-sm text-ink outline-none focus:border-accent/60"
+          />
+        </label>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3">
+        <label class="block">
+          <span class="mb-1 block text-xs text-ink-dim">BPM min</span>
+          <input
+            type="number" min="0" max="300" step="1" value={bpmMin ?? ''}
+            oninput={(e) => { bpmMin = num(e); markDirty() }}
+            class="w-full rounded-lg border border-line bg-surface-0 px-2 py-1.5 text-sm text-ink outline-none focus:border-accent/60"
+          />
+        </label>
+        <label class="block">
+          <span class="mb-1 block text-xs text-ink-dim">BPM max</span>
+          <input
+            type="number" min="0" max="300" step="1" value={bpmMax ?? ''}
+            oninput={(e) => { bpmMax = num(e); markDirty() }}
             class="w-full rounded-lg border border-line bg-surface-0 px-2 py-1.5 text-sm text-ink outline-none focus:border-accent/60"
           />
         </label>
@@ -270,10 +347,10 @@
         <span class="mb-1 block text-xs text-ink-dim">Playlist refresh</span>
         <select
           class="w-full rounded-lg border border-line bg-surface-0 px-2 py-1.5 text-sm text-ink outline-none focus:border-accent/60"
-          value={String(mix.refreshIntervalMins)}
+          value={String(refreshInterval)}
           onchange={(e) => {
-            mix = { ...mix!, refreshIntervalMins: Number((e.currentTarget as HTMLSelectElement).value) }
-            dirty = true
+            refreshInterval = Number((e.currentTarget as HTMLSelectElement).value)
+            markDirty()
           }}
         >
           <option value="0">Manual only</option>
@@ -283,26 +360,30 @@
         </select>
       </label>
 
-      <div class="grid grid-cols-2 gap-3">
-        <label class="block">
-          <span class="mb-1 block text-xs text-ink-dim">BPM min</span>
-          <input
-            type="number" min="0" max="300" step="1" value={bpmMin ?? ''}
-            oninput={(e) => { bpmMin = num(e); dirty = true }}
-            class="w-full rounded-lg border border-line bg-surface-0 px-2 py-1.5 text-sm text-ink outline-none focus:border-accent/60"
-          />
-        </label>
-        <label class="block">
-          <span class="mb-1 block text-xs text-ink-dim">BPM max</span>
-          <input
-            type="number" min="0" max="300" step="1" value={bpmMax ?? ''}
-            oninput={(e) => { bpmMax = num(e); dirty = true }}
-            class="w-full rounded-lg border border-line bg-surface-0 px-2 py-1.5 text-sm text-ink outline-none focus:border-accent/60"
-          />
-        </label>
-      </div>
+      {#if seedNames.length > 0}
+        <p class="text-[11px] text-ink-dim sm:col-span-2">
+          Seed artists: {seedNames.join(', ')}
+        </p>
+      {/if}
     </section>
 
-    <TrackTable tracks={steps.map((s) => s.track)} {steps} />
+    <TrackList tracks={steps.map((s) => s.track)} {steps} empty="This mix produced no tracks." />
   {/if}
 </div>
+
+{#if confirmingDelete && mix}
+  <Modal title="Delete mix" onclose={() => (confirmingDelete = false)} size="sm">
+    <p class="text-sm text-ink-dim">
+      Delete “{mix.name}”? A published Subsonic playlist is removed too.
+    </p>
+    <div class="mt-4 flex justify-end gap-2">
+      <button type="button" onclick={() => (confirmingDelete = false)} class="rounded-lg px-3 py-1.5 text-xs text-ink-dim">Cancel</button>
+      <button
+        type="button"
+        onclick={destroy}
+        disabled={busy}
+        class="rounded-lg bg-red-600/80 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-40"
+      >Delete</button>
+    </div>
+  </Modal>
+{/if}

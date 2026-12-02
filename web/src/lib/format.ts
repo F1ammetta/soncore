@@ -18,7 +18,9 @@ export function fmtMs(ms: number): string {
 export function fmtQuality(track: Track | null | undefined): string {
   if (!track) return ''
   const codec = (track.format || '').toUpperCase() || 'AUDIO'
-  if (track.bitDepth && track.bitDepth > 16) {
+  // Show the resolution when it is above CD, including high-rate 16-bit
+  // material (16/96 exists and the bitrate alone does not say why).
+  if (track.bitDepth && (track.bitDepth > 16 || track.sampleRate > 48000)) {
     const khz = Math.round(track.sampleRate / 1000)
     return `${codec} · ${track.bitDepth}/${khz}`
   }
