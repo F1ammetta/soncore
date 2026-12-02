@@ -39,7 +39,11 @@ func (h *Handler) apiPlaylistCover(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"coverArt": playlistCoverID(*pl), "custom": false})
+		if err := h.DB.TouchPlaylist(r.Context(), id); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"coverArt": h.playlistCoverID(*pl), "custom": false})
 		return
 	}
 
@@ -58,6 +62,13 @@ func (h *Handler) apiPlaylistCover(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
+	if err := h.DB.TouchPlaylist(r.Context(), id); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
 	h.Log.Info("playlist cover updated", "playlist", id, "by", claims.Name, "bytes", len(data))
-	writeJSON(w, http.StatusOK, map[string]any{"coverArt": playlistCoverID(*pl), "custom": true})
+	if fresh, _, err := h.DB.GetPlaylist(r.Context(), id); err == nil {
+		pl = fresh
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"coverArt": h.playlistCoverID(*pl), "custom": true})
 }

@@ -42,10 +42,11 @@ func TestGeneratedPlaylistCoverAndFlags(t *testing.T) {
 	if coverID == "" {
 		t.Fatalf("playlist has no coverArt: %v", pl)
 	}
-	// pl- plus a client-safe playlist id: letter prefix, no further hyphens, so
-	// it can travel through D-Bus paths and URLs unescaped.
-	if !strings.HasPrefix(coverID, "pl-p") || len(coverID) != len("pl-")+33 {
-		t.Errorf("coverArt id = %q, want pl-<playlist id>", coverID)
+	// pl-<playlist id>-<content hash>: the hash makes the id immutable, so a
+	// client that cached the old image sees a different id after a change.
+	playlistID, _ := pl["id"].(string)
+	if !strings.HasPrefix(coverID, "pl-"+playlistID+"-") || len(coverID) <= len("pl-")+33+1 {
+		t.Errorf("coverArt id = %q, want pl-<playlist id>-<hash>", coverID)
 	}
 	if pl["readonly"] != true {
 		t.Errorf("generated playlist not readonly: %v", pl)
@@ -69,16 +70,25 @@ func TestGeneratedPlaylistCoverAndFlags(t *testing.T) {
 	if len(img) < 1000 {
 		t.Errorf("cover is only %d bytes", len(img))
 	}
-	// The URL is stable per playlist, so it must revalidate rather than be
-	// cached for a year (the old immutable id).
-	if cc := resp.Header.Get("Cache-Control"); !strings.Contains(cc, "must-revalidate") {
-		t.Errorf("playlist cover cache-control = %q", cc)
+	// The id carries a content hash, so the image may be cached for a year.
+	if cc := resp.Header.Get("Cache-Control"); !strings.Contains(cc, "immutable") {
+		t.Errorf("hashed playlist cover cache-control = %q", cc)
 	}
 
-	// The web UI's hashed variant must also work, and a wrong hash must not.
-	hashed := coverID + "-deadbeef"
-	resp, raw := e.get(t, "/rest/getCoverArt?f=json&id="+url.QueryEscape(hashed)+"&"+authQuery())
+	// A stale hash must not be served: that is what makes the id immutable.
+	stale := "pl-" + playlistID + "-deadbeef"
+	resp, raw := e.get(t, "/rest/getCoverArt?f=json&id="+url.QueryEscape(stale)+"&"+authQuery())
 	if !strings.Contains(string(raw), `"status":"failed"`) {
 		t.Fatalf("wrong hash served %d bytes (status %d)", len(raw), resp.StatusCode)
+	}
+
+	// The bare id (what older clients build themselves) still resolves and
+	// must revalidate instead of being cached.
+	resp, raw = e.get(t, "/rest/getCoverArt?f=json&id=pl-"+playlistID+"&size=400&"+authQuery())
+	if resp.StatusCode != http.StatusOK || len(raw) < 1000 {
+		t.Fatalf("bare playlist cover status %d (%d bytes)", resp.StatusCode, len(raw))
+	}
+	if cc := resp.Header.Get("Cache-Control"); !strings.Contains(cc, "must-revalidate") {
+		t.Errorf("bare playlist cover cache-control = %q", cc)
 	}
 }

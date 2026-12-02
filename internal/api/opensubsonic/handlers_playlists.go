@@ -18,7 +18,7 @@ func (h *Handler) getPlaylists(w http.ResponseWriter, r *http.Request, p *auth.P
 	}
 	out := &Playlists{Playlists: make([]Playlist, 0, len(lists))}
 	for _, pl := range lists {
-		out.Playlists = append(out.Playlists, playlistPayload(pl))
+		out.Playlists = append(out.Playlists, h.playlistPayload(pl))
 	}
 	env := NewEnvelope()
 	env.Playlists = out
@@ -87,7 +87,7 @@ func (h *Handler) respondPlaylist(w http.ResponseWriter, r *http.Request, id str
 		h.fail(w, r, err)
 		return
 	}
-	out := playlistPayload(*pl)
+	out := h.playlistPayload(*pl)
 	for _, t := range tracks {
 		out.Entries = append(out.Entries, toChild(t))
 	}
@@ -107,14 +107,18 @@ func playlistCoverHash(pl db.Playlist) string {
 
 // playlistCoverID is the id clients pass to getCoverArt.
 //
-// It is deliberately the bare playlist id. Symfonium (15.x) asks for
-// `pl-<playlistId>` regardless of the value returned here, so a suffix would
-// only produce errors for the one client that reads this field.
-func playlistCoverID(pl db.Playlist) string {
-	return "pl-" + pl.ID
+// It carries a content hash (`pl-<id>-<hash>`), because a cover id must be
+// immutable: a client that caches `pl-<id>` would keep showing the old collage
+// after a custom image is uploaded. The bare `pl-<id>` form is still accepted
+// by getCoverArt for clients that build it themselves.
+func (h *Handler) playlistCoverID(pl db.Playlist) string {
+	if hash, ok := h.Art.PlaylistCoverHash(pl.ID); ok {
+		return "pl-" + pl.ID + "-" + hash
+	}
+	return "pl-" + pl.ID + "-" + playlistCoverHash(pl)
 }
 
-func playlistPayload(pl db.Playlist) Playlist {
+func (h *Handler) playlistPayload(pl db.Playlist) Playlist {
 	out := Playlist{
 		ID:        pl.ID,
 		Name:      pl.Name,
@@ -124,7 +128,7 @@ func playlistPayload(pl db.Playlist) Playlist {
 		Duration:  int(pl.DurationMS / 1000),
 		Created:   ISO(pl.CreatedAt),
 		Changed:   ISO(pl.UpdatedAt),
-		CoverArt:  playlistCoverID(pl),
+		CoverArt:  h.playlistCoverID(pl),
 	}
 	if pl.Generated {
 		// Recommendations are rewritten by the scheduler; editing them in a
