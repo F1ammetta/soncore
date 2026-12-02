@@ -438,6 +438,7 @@ and the rules in [AGENTS.md](AGENTS.md) are enforced by review.
 * [docs/DECISIONS.md](docs/DECISIONS.md) — architecture decision records (ADRs)
 * [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) — milestone status, verification, next steps
 * [docs/WEBUI.md](docs/WEBUI.md) — Web UI design: stack verdict, visual language, routes, dock spec
+* [soncore.net](https://soncore.net) — landing page (source in [site/](site/))
 * [docs/BACKLOG.md](docs/BACKLOG.md) — deferred work, including romanised/CJK search
 * [AGENTS.md](AGENTS.md) — invariants and conventions for contributors (human or AI)
 

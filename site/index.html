@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Soncore — a self-hosted music server that listens</title>
+    <meta
+      name="description"
+      content="Single-binary OpenSubsonic music server with local audio analysis, semantic similarity and self-maintaining playlists. Works with Symfonium. No telemetry, no cloud."
+    />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0d1117" />
+    <link rel="canonical" href="https://soncore.net/" />
+    <link rel="icon" href="/assets/logo.svg" type="image/svg+xml" />
+    <link rel="icon" href="/assets/icons/icon-32.png" sizes="32x32" type="image/png" />
+    <link rel="apple-touch-icon" href="/assets/icons/icon-180.png" />
+    <link rel="stylesheet" href="/styles.css" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://soncore.net/" />
+    <meta property="og:title" content="Soncore — a self-hosted music server that listens" />
+    <meta
+      property="og:description"
+      content="One binary, SQLite, your files. Local audio analysis, CLAP similarity and playlists that maintain themselves. Symfonium-ready."
+    />
+    <meta property="og:image" content="https://soncore.net/assets/og.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="site-header">
+      <div class="wrap header-inner">
+        <a class="brand" href="/" aria-label="Soncore home">
+          <img src="/assets/logo.svg" alt="" width="28" height="28" />
+          <span>Soncore</span>
+        </a>
+        <nav aria-label="Main">
+          <a href="#features">Features</a>
+          <a href="#how">How it works</a>
+          <a href="#compare">Compare</a>
+          <a href="#install">Install</a>
+          <a href="#faq">FAQ</a>
+        </nav>
+        <a class="button ghost small" href="https://github.com/F1ammetta/soncore">GitHub</a>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="hero">
+        <div class="wrap hero-grid">
+          <div class="hero-copy">
+            <p class="eyebrow">Self-hosted · OpenSubsonic · AGPL-3.0</p>
+            <h1>Your library,<br />finally understood.</h1>
+            <p class="lede">
+              One binary. SQLite. Your files. Soncore analyses every track on the
+              machine that serves it, then turns what you actually play into
+              mixes, similar-track radio and playlists that maintain themselves.
+            </p>
+            <div class="actions">
+              <a class="button" href="#install">Get started</a>
+              <a class="button ghost" href="https://github.com/F1ammetta/soncore">View on GitHub</a>
+            </div>
+            <p class="meta">
+              OpenSubsonic · Symfonium-ready · Linux amd64/arm64 · no telemetry, no cloud.
+            </p>
+          </div>
+
+          <div class="hero-visual" aria-hidden="true">
+            <div class="panel">
+              <div class="panel-head">
+                <span>For You</span>
+                <span class="muted">updated 2h ago</span>
+              </div>
+              <div class="mix">
+                <div class="cover c1"><i></i><i></i><i></i><i></i></div>
+                <div class="mix-body">
+                  <strong>For You · K-Pop</strong>
+                  <span>Because you played IVE — this sits right next to it.</span>
+                  <em>30 tracks</em>
+                </div>
+              </div>
+              <div class="mix">
+                <div class="cover c2"><i></i><i></i><i></i><i></i></div>
+                <div class="mix-body">
+                  <strong>On Repeat</strong>
+                  <span>The tracks you keep coming back to this month.</span>
+                  <em>24 tracks</em>
+                </div>
+              </div>
+              <div class="mix">
+                <div class="cover c3"><i></i><i></i><i></i><i></i></div>
+                <div class="mix-body">
+                  <strong>Fresh Finds</strong>
+                  <span>Never played, picked for sounding like what you finish.</span>
+                  <em>30 tracks</em>
+                </div>
+              </div>
+            </div>
+            <div class="hero-badge">1 binary · 1 SQLite file · 0 containers</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="pillars">
+        <div class="wrap grid-3">
+          <article>
+            <h2>Listens back</h2>
+            <p>
+              Every play, skip, completion and star feeds the model. Skips are a
+              veto, stars are a signal, and last night's listening matters more
+              than last season's.
+            </p>
+          </article>
+          <article>
+            <h2>Understands sound</h2>
+            <p>
+              CLAP embeddings and hand-crafted DSP features decide what belongs
+              next to what — even when the tags are missing, wrong or in another
+              language.
+            </p>
+          </article>
+          <article>
+            <h2>Explains itself</h2>
+            <p>
+              Every generated playlist carries a reason, a cover made from its
+              own albums, and a refresh schedule you can see.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section id="features" class="section">
+        <div class="wrap">
+          <p class="eyebrow">What it does</p>
+          <h2 class="section-title">A server, not a stack.</h2>
+          <div class="grid-3 cards">
+            <article class="card">
+              <div class="icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 12h2l2-6 3 12 3-9 2 3h4"/></svg>
+              </div>
+              <h3>Sonic similarity</h3>
+              <p>
+                Nearest tracks, sonic paths and “more like this” from a
+                512-dimensional audio embedding, not from genre tags.
+              </p>
+            </article>
+            <article class="card">
+              <div class="icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 6h10M4 12h7M4 18h10"/><path d="m17 14 3 3-3 3"/></svg>
+              </div>
+              <h3>Playlists that keep themselves</h3>
+              <p>
+                For You clusters, On Repeat, Fresh Finds, Rediscover, genre
+                anchors and semantic presets. Real Subsonic playlists, rewritten
+                in place.
+              </p>
+            </article>
+            <article class="card">
+              <div class="icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 19V9m5 10V4m5 15v-7m5 7V7"/></svg>
+              </div>
+              <h3>Analysis, not metadata</h3>
+              <p>
+                BPM, Camelot key, LUFS, energy, brightness and vocal presence for
+                every track — computed locally, bounded so streaming never
+                stutters.
+              </p>
+            </article>
+            <article class="card">
+              <div class="icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3v10.5M9 6v6.5M15 6v6.5"/><circle cx="12" cy="16" r="3.2"/></svg>
+              </div>
+              <h3>Smart mixes you can publish</h3>
+              <p>
+                Describe a vibe in words, get a harmonically ordered set, save it
+                as a Subsonic playlist with its own refresh cadence.
+              </p>
+            </article>
+            <article class="card">
+              <div class="icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 5h9a4 4 0 0 1 0 8H8l6 6"/><path d="M19 4v6"/></svg>
+              </div>
+              <h3>Lyrics without lock-in</h3>
+              <p>
+                Embedded tags, <code>.lrc</code> sidecars, then a provider
+                waterfall with a negative cache. Synced when available.
+              </p>
+            </article>
+            <article class="card">
+              <div class="icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>
+              </div>
+              <h3>One process to run</h3>
+              <p>
+                Go control plane, Rust compute plane, SQLite with
+                <code>sqlite-vec</code>, embedded Svelte UI. One file to back up.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="how" class="section alt">
+        <div class="wrap">
+          <p class="eyebrow">How it works</p>
+          <h2 class="section-title">Two planes, one process.</h2>
+          <div class="how-grid">
+            <div class="diagram" aria-hidden="true">
+              <div class="node client">Symfonium<br /><span>any Subsonic client</span></div>
+              <div class="link">HTTPS</div>
+              <div class="node go">Go<br /><span>routes · auth · SQLite · scan</span></div>
+              <div class="link">cgo</div>
+              <div class="node rust">Rust<br /><span>STFT · tempo · key · CLAP</span></div>
+              <div class="node db">SQLite + vec0</div>
+            </div>
+            <div class="how-copy">
+              <p>
+                <strong>Go</strong> owns HTTP, auth, SQLite, scanning and
+                scheduling. <strong>Rust</strong> owns synchronous,
+                panic-contained DSP and ONNX inference, linked over a tiny C ABI.
+              </p>
+              <ul>
+                <li>Single static binary. No Node at runtime, no message queue.</li>
+                <li>Vectors in <code>sqlite-vec</code>; no separate vector database.</li>
+                <li>Incremental analysis: unchanged files are never re-analysed.</li>
+                <li>Degrades gracefully: embeddings → acoustic features → tags.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="compare" class="section">
+        <div class="wrap">
+          <p class="eyebrow">Compare</p>
+          <h2 class="section-title">The shape of it.</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th></th><th>Soncore</th><th>Navidrome</th><th>Streaming</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>Your files, your server</td><td class="yes">✓</td><td class="yes">✓</td><td class="no">✗</td></tr>
+                <tr><td>Audio analysis (BPM/key/LUFS)</td><td class="yes">built in</td><td class="no">plugins</td><td class="yes">✓</td></tr>
+                <tr><td>Semantic similarity (audio + text)</td><td class="yes">local</td><td class="no">✗</td><td class="yes">✓</td></tr>
+                <tr><td>Self-maintaining playlists</td><td class="yes">explained</td><td class="no">✗</td><td class="yes">opaque</td></tr>
+                <tr><td>One process, SQLite</td><td class="yes">✓</td><td class="yes">✓</td><td class="no">n/a</td></tr>
+                <tr><td>Works offline / LAN-only</td><td class="yes">✓</td><td class="yes">✓</td><td class="no">✗</td></tr>
+                <tr><td>Your data leaves the house</td><td class="yes">never</td><td class="yes">never</td><td class="no">always</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="footnote">
+            Comparison is about shape, not quality. Navidrome is excellent at
+            being a Subsonic server; Soncore adds the discovery layer.
+          </p>
+        </div>
+      </section>
+
+      <section id="install" class="section alt">
+        <div class="wrap install-grid">
+          <div>
+            <p class="eyebrow">Install</p>
+            <h2 class="section-title">One binary, one folder.</h2>
+            <p>
+              Build with Go 1.26+ (Rust only for the compute plane), install the
+              binary, point a systemd unit at your music folder. The server never
+              runs Node.
+            </p>
+            <p class="meta">
+              Linux · amd64/arm64 · <code>ffmpeg</code>/<code>ffprobe</code> ·
+              ~500 MB RSS with embeddings
+            </p>
+          </div>
+          <div class="terminal" aria-label="Install commands">
+            <div class="terminal-bar"><i></i><i></i><i></i><span>shell</span></div>
+            <pre><code><span class="c"># build: Go + Rust + ONNX Runtime</span>
+git clone https://github.com/F1ammetta/soncore
+cd soncore
+make build-embed
+
+<span class="c"># optional CLAP weights (Apache-2.0, ~156 MB, pinned)</span>
+make models
+
+sudo install -m755 bin/soncore /usr/local/bin/
+sudo systemctl enable --now soncore</code></pre>
+          </div>
+        </div>
+      </section>
+
+      <section id="faq" class="section">
+        <div class="wrap narrow">
+          <p class="eyebrow">FAQ</p>
+          <h2 class="section-title">The usual questions.</h2>
+          <details>
+            <summary>Do I need a GPU?</summary>
+            <p>No. Analysis is CPU-only and bounded — roughly 1.2 s per track on an Intel N150.</p>
+          </details>
+          <details>
+            <summary>Does it work with Symfonium?</summary>
+            <p>
+              It is the reference client. JSON and XML, token/legacy/API-key
+              auth, real playlists, scrobbling and playback reports.
+            </p>
+          </details>
+          <details>
+            <summary>Does it phone home?</summary>
+            <p>
+              No telemetry. Optional outbound calls: cover art
+              (Deezer/iTunes), lyrics providers, and Last.fm scrobbling — each
+              switchable.
+            </p>
+          </details>
+          <details>
+            <summary>Can two people use it?</summary>
+            <p>
+              Yes: accounts have their own history, playlists and scrobbling.
+              Collaborative two-user playlists are on the backlog.
+            </p>
+          </details>
+          <details>
+            <summary>Do I need the model files?</summary>
+            <p>
+              No. Without them the server still analyses and serves acoustic
+              similarity; the CLAP models add semantic search and prompt mixes.
+            </p>
+          </details>
+          <details>
+            <summary>Is it open source?</summary>
+            <p>
+              Yes — AGPL-3.0. Self-host and modify freely; a hosted modified
+              version has to publish its changes.
+            </p>
+          </details>
+        </div>
+      </section>
+
+      <section class="cta">
+        <div class="wrap">
+          <h2>Stop thinking about what to play.</h2>
+          <p>Point it at a folder. It does the rest.</p>
+          <div class="actions center">
+            <a class="button" href="https://github.com/F1ammetta/soncore">Get Soncore</a>
+            <a class="button ghost" href="https://github.com/F1ammetta/soncore/tree/main/docs">Read the docs</a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap footer-inner">
+        <div class="brand">
+          <img src="/assets/logo.svg" alt="" width="22" height="22" />
+          <span>Soncore</span>
+        </div>
+        <nav aria-label="Footer">
+          <a href="https://github.com/F1ammetta/soncore">GitHub</a>
+          <a href="https://github.com/F1ammetta/soncore/tree/main/docs">Docs</a>
+          <a href="https://github.com/F1ammetta/soncore/releases">Releases</a>
+          <a href="https://github.com/F1ammetta/soncore/blob/main/LICENSE">AGPL-3.0</a>
+        </nav>
+        <p class="muted">No cookies, no analytics.</p>
+      </div>
+    </footer>
+  </body>
+</html>
