@@ -1,5 +1,8 @@
 # Soncore
 
+[![CI](https://github.com/F1ammetta/soncore/actions/workflows/ci.yml/badge.svg)](https://github.com/F1ammetta/soncore/actions/workflows/ci.yml)
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
+
 A single-binary, self-hosted **OpenSubsonic** music server built to surpass
 Navidrome on discovery: acoustic similarity, harmonic vibe mixing, synced
 lyrics, and listening-behaviour-aware radio — while staying 100% compatible
