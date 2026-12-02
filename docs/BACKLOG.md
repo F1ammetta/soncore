@@ -1,0 +1,309 @@
+# Backlog
+
+Deferred work, in rough priority order. Nothing here is started; items move out
+of this file when they are scheduled into [DEVELOPMENT.md](DEVELOPMENT.md).
+
+Priority order:
+
+1. **M3** — ONNX CLAP/MERT, `sqlite-vec`, similarity endpoints.
+2. **M4** — vibe engine and Web UI.
+3. The items below.
+
+---
+
+## B-1. Romanised / CJK fuzzy search
+
+**Status:** Designed, not scheduled. Target: after M3, or whenever search
+quality becomes a blocker.
+
+### The problem
+
+Search is a literal `LIKE '%query%'` match on `artists.name`, `albums.name`,
+and `tracks.title`. That fails the moment the user and the library disagree
+about script:
+
+| User types | Library has | Today |
+|---|---|---|
+| `ryujin` | `류진` | ✗ no match |
+| `류진` | `ryujin` | ✗ no match |
+| `zhou jielun` | `周杰倫` | ✗ no match |
+| `zjl` | `周杰倫` | ✗ no match |
+| `ryu jin` | `Ryujin` | ✗ (space mismatch) |
+| `Björk` | `Björk` | ✓ (exact) |
+| `bjork` | `Björk` | ✗ (no diacritic folding) |
+
+Symfonium users on a CJK-heavy library feel this immediately: the phone
+keyboard is Latin, the metadata is not.
+
+### Where the fix belongs: the server
+
+Symfonium is a **client**; matching happens in our SQL. The OpenSubsonic
+contract is:
+
+```
+GET /rest/search3?query=ryujin&artistCount=20&albumCount=20&songCount=50
+```
+
+The client sends a string and renders whatever we return. It does not ship the
+library, cannot re-rank what it never received, and has no per-server
+transliteration data. A Symfonium user with 20k tracks has an on-device
+metadata cache for offline browsing, but search against a server provider is a
+server round-trip.
+
+So: **normalise and index on the server; every client improves with no app
+change and no release cycle.** That is the whole argument for doing it here
+rather than in "the app".
+
+Caveat to verify on-device: some clients post-filter search results by
+substring (they would drop a romanised hit whose display title is CJK). Worth a
+30-second test in Symfonium before committing to the ranking design; if it
+does post-filter, server-side work is still correct but the client would need
+to trust server results.
+
+### Design
+
+**1. A shadow search column per entity.**
+
+```sql
+-- migration 000N_search_index.sql
+ALTER TABLE artists ADD COLUMN search_text TEXT NOT NULL DEFAULT '';
+ALTER TABLE albums  ADD COLUMN search_text TEXT NOT NULL DEFAULT '';
+ALTER TABLE tracks  ADD COLUMN search_text TEXT NOT NULL DEFAULT '';
+CREATE INDEX idx_artists_search ON artists(search_text);
+CREATE INDEX idx_albums_search  ON albums(search_text);
+CREATE INDEX idx_tracks_search  ON tracks(search_text);
+```
+
+`search_text` holds every variant, lowercased, space-separated:
+
+```
+track "류진" by "ITZY"
+  search_text = "류진 itzy ryujin itzy rj"
+                 ^original  ^romanised  ^initials
+```
+
+**2. A normalisation pipeline, implemented once in Rust.**
+
+This is a pure, synchronous, allocation-bounded function — exactly what the
+compute plane exists for. New FFI:
+
+```c
+char *soncore_search_normalize(const char *text);  /* caller frees with soncore_free_string */
+```
+
+Pipeline:
+
+| Step | Example |
+|---|---|
+| NFKC + fullwidth → ASCII | `Ｒｙｕｊｉｎ` → `Ryujin` |
+| Case fold | `RYUJIN` → `ryujin` |
+| Strip diacritics | `Björk` → `bjork` |
+| Tokenise / collapse punctuation | `Ryu-Jin!` → `ryu jin` |
+| Transliterate non-Latin | `류진` → `ryujin`, `周杰倫` → `zhou jie lun`, `Борис` → `boris` |
+| Add the space-free form | `ryu jin` → `ryujin` |
+| Add initials of romanised tokens | `zhou jie lun` → `zjl` |
+
+Output is the space-joined variant set. Query normalisation uses the same
+function, so `류진` and `ryujin` both produce `ryujin` (plus the original), and
+either direction matches.
+
+**3. Query side.**
+
+```sql
+WHERE t.search_text LIKE '%' || ?normalized || '%'
+```
+
+Keep the existing per-column match as an additional OR so behaviour never
+regresses. `LIKE %x%` on a 2k-row table is sub-millisecond; at 100k tracks it
+is tens of milliseconds, which is fine. An FTS5 index is an optimisation, not a
+requirement (see constraints below).
+
+**4. Ranking** (phase 2): exact title → title prefix → title substring →
+artist/album match. Today ordering is `ORDER BY name COLLATE NOCASE`, which
+would put a romanised hit in an arbitrary place.
+
+### Script coverage, honestly
+
+| Script | Approach | Quality |
+|---|---|---|
+| Hangul | syllable → roman table (algorithmic) | Good; slight differences from official Revised Romanisation are irrelevant for search |
+| Kana | kana → romaji table | Exact |
+| Hanzi | dictionary lookup (primary reading) | Good for common readings; polyphones may pick the wrong one |
+| Kanji | dictionary gives Chinese pinyin, **not** Japanese reading | **Weak** — `龍神` → `long shen`, not `ryuujin`. Needs a Japanese reading dictionary (kakasi/IPADIC) to fix |
+| Cyrillic / Greek | transliteration tables | Good |
+| Latin + diacritics | fold | Exact for search purposes |
+
+The kanji gap is the one real limitation. Mitigations, in order of cost:
+
+1. Accept it for v1; most Japanese library titles carry kana readings or are
+   already romanised in tags.
+2. Add a small kana/kanji reading dictionary ( ~50k entries, few MB) later.
+3. Let users add per-track "search aliases" (also solves stage names like
+   `Jay Chou` → `周杰倫`, which is *not* a romanisation problem at all).
+
+### Verified constraints (checked while writing this)
+
+* **FTS5 is not compiled into `mattn/go-sqlite3` by default** —
+  `CREATE VIRTUAL TABLE ... USING fts5(...)` fails with
+  `no such module: fts5`. It works with `-tags sqlite_fts5`, and the `trigram`
+  tokenizer then matches substrings (`ryu` inside `ryujin`). Since the default
+  build must stay `go build`, the shadow-column + `LIKE` plan is the v1; FTS5
+  is a later optimisation behind a build tag.
+* Rust crates exist and are current: `unidecode` 0.3.0 (Python-Unidecode port,
+  covers CJK), `deunicode` 1.6.2, `pinyin` 0.11.0. `unidecode` alone covers
+  Hangul, kana, Hanzi (common readings), Cyrillic and Greek, so v1 needs no new
+  data files.
+* Backfill cost: ~1,931 tracks → a few seconds, as a second pass in the
+  analyzer/scan pipeline.
+
+### Phases
+
+| Phase | Scope | Effort |
+|---|---|---|
+| P1 | Rust `search_normalize` + FFI + migration + backfill + `Search3` uses `search_text` | ~1 day |
+| P2 | Initials, space-free variants, relevance ranking | ~0.5 day |
+| P3 | Optional FTS5/trigram index behind a build tag; alias table for stage names | ~1 day |
+
+Tests: table-driven Rust cases per script; a Go test that seeds `류진` /
+`周杰倫` / `Борис` and asserts Latin queries match; a manual Symfonium check.
+
+### Why this is deferred
+
+It touches schema, the FFI surface, search SQL, and ranking — four things M3 is
+about to touch anyway (`sqlite-vec` migration, embedding FFI, similarity
+ranking). Doing it once, after the embedding work settles, avoids two
+migrations and two ranking rewrites.
+
+---
+
+## B-2. ffmpeg decode fallback for unsupported formats
+
+**Status:** Known gap.
+
+symphonia 0.5 has no Opus decoder, and APE/WavPack are unsupported too. Those
+tracks are currently analysed as `unsupported:<ext>` and skipped, even though
+they stream fine.
+
+Options:
+
+* Shell out from Go: `ffmpeg -i in -f f32le -ac 1 -ar 11025 -` and feed the
+  samples to a new Rust entry point (`soncore_analyze_pcm`). Keeps Rust free of
+  process spawning; Go already owns ffmpeg.
+* Accept the gap: this library is 1,929 FLAC + 1 MP3 + 1 Opus.
+
+Prerequisite for a real decision: how common Opus/APE libraries actually are
+among users.
+
+## B-3. Publish analysis through OpenSubsonic
+
+**Status:** Data exists, no consumer yet.
+
+`track_audio_features` holds BPM, Camelot key, LUFS and timbre, but no endpoint
+returns them. OpenSubsonic has no standard field for this, so any exposure is an
+extension (e.g. `soncoreExtensions` with `bpm`/`key` on `Child`). Do it when a
+client (Web UI mix builder, or Symfonium via a feature request) actually needs
+it.
+
+## B-4. Lyrics provider hardening
+
+**Status:** Works; unofficial endpoints are fragile.
+
+* NetEase and QQ are unofficial and can rate-limit or change shape. LRCLIB is
+  primary. Add a circuit breaker so a persistently failing provider is skipped
+  for a while instead of costing 6 s per track.
+* Bilingual lyrics: NetEase/QQ return translations; we currently only flag
+  `lang: "multi"` and drop the translation text. Emitting both tracks is a
+  small client-facing win.
+* Store the provider response body hash so a "lyrics changed upstream" refresh
+  can be detected cheaply.
+
+## B-5. Similarity score calibration and whitening
+
+**Status:** Deliberately deferred until embeddings exist.
+
+Hand-crafted acoustic vectors cluster: unrelated but equally loud, equally
+bright tracks score 0.9+. Two candidate fixes, both better evaluated on real
+embedding data:
+
+* Per-library standardisation (z-score each dimension before weighting), which
+  needs cached library stats and a vector-rebuild policy.
+* Score calibration (map raw cosine through a fitted curve) so "0.8" means
+  something consistent across libraries.
+
+Neither changes the API contract. Revisit after CLAP embeddings land, since
+embeddings usually need no whitening and would invalidate any calibration
+fitted now.
+
+## B-6. Vector table maintenance
+
+**Status:** Accepted debt.
+
+* Vectors are rebuilt lazily at boot and after analysis, never garbage
+  collected in bulk. A compaction pass for `track_vectors` may be worth adding
+  if the library churns a lot.
+* `findSonicPath` uses a greedy walk, not A*. It satisfies the spec contract
+  and is bounded, but a real graph search (beam/A* with the target vector as
+  heuristic) would give shorter paths. Only worth doing once embeddings make
+  the neighbourhood meaningful.
+
+## B-7. MERT embeddings and a model helper
+
+**Status:** Deferred after M3; CLAP covers the need.
+
+* **MERT** (m-a-p/MERT-v1-95M) is music-specific and would likely beat CLAP on
+  instrumental similarity for classical/jazz. There is no ONNX export we can
+  verify here, and it is another ~300 MB model. Revisit when a user actually
+  hits the ceiling of CLAP on instrumental catalogues.
+* **Model helper:** `soncore fetch-model clap` (or a `make model` target) that
+  downloads the quantised audio tower, verifies a SHA-256, and writes it to
+  `data/models/`. Today the operator has to find and place the file manually —
+  documented but unfriendly.
+* **Model metadata:** record the model's SHA-256 in `track_embeddings` rather
+  than only a name, so an accidental swap of the same filename is detected.
+* **Windowing:** long tracks (> 10 min) are sampled at three fixed offsets.
+  A smarter pass (energy-weighted windows) would help ambient/live material.
+
+## B-8. Local model for the vibe prompt
+
+**Status:** Explicitly out of scope for M4.
+
+`parseVibe` is a keyword table. A small local model (ONNX, a few hundred MB at
+most, or a tiny fine-tuned classifier) could map free-form prompts onto the
+same parameter struct. Requirements if it happens:
+
+* runs in-process on the N150, no network;
+* returns the same `applied` explanation, or a confidence the UI can show;
+* degrades to the keyword parser when no model is configured.
+
+Nothing about the API changes, which is why this is additive.
+
+## B-9. Collaborative playlists (two-user taste)
+
+**Goal.** Playlists shared between users, either curated together or generated
+from both listeners' histories.
+
+**Two shapes, to be decided by the first real use:**
+
+* **Manual shared playlist** — an owner invites members; everyone can add,
+  remove and reorder. Trading in "who added what" is part of the appeal.
+* **Dynamic duet** — generated from two users' taste. Two policies:
+  * *intersection*: only tracks both listeners are likely to finish (safe,
+    smaller, good for shared listening);
+  * *union / blend*: one half from each taste region, interleaved and ordered
+    as a set (broader, better for discovery between two people).
+
+**What it needs:**
+
+* Playlist membership (ACL): owner, members, read vs write.
+* Multi-user taste aggregation in `internal/recommend` (a user set, not a
+  single `UserID`), with per-user suppression still applying.
+* Fairness: cap how much one member can dominate a blended playlist.
+* Regeneration semantics: same stable playlist id, but `changed` bumps when
+  either member's taste shifts enough to refresh.
+* Privacy: invitations only; no implicit exposure of anyone's history.
+* UI: member list, policy switch (intersect/blend), per-track "from A / from B"
+  hints, and a clear indication that the playlist is generated.
+
+**Open questions.** Default policy; whether a skip by one member vetoes a track
+for both; how to split scrobbles when two people listen together; whether a
+member leaving should freeze or delete the playlist.
