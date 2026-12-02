@@ -155,7 +155,7 @@ Full guide: `docs/` in the repository.
 
 ### 2.9 Footer
 
-Soncore · [GitHub] · [Docs] · [Changelog] · No cookies, no analytics.
+Soncore · [GitHub] · [Docs] · [Changelog] · No cookies. No ads.
 
 ## 3. Screenshots to capture
 
