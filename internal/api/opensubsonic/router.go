@@ -208,6 +208,9 @@ func (h *Handler) Routes() http.Handler {
 			pr.Delete("/mixes/{id}/publish", h.apiUnpublishMix)
 			pr.Post("/mixes/{id}/refresh", h.apiRefreshMix)
 
+			pr.Put("/playlists/{id}/cover", h.apiPlaylistCover)
+			pr.Delete("/playlists/{id}/cover", h.apiPlaylistCover)
+
 			pr.Post("/vibe/query", h.apiVibeQuery)
 			// Account management (admin-only, enforced per handler so every
 			// route in handlers_users.go is covered).
@@ -284,7 +287,11 @@ func (h *Handler) requireSession(next http.Handler) http.Handler {
 
 		switch r.Method {
 		case http.MethodPost, http.MethodPatch, http.MethodPut:
-			if ct := r.Header.Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
+			// Image uploads (a playlist cover) are the one exception: a browser
+			// cannot send image/* from a cross-site form or without a CORS
+			// preflight, which is never granted, so the defence holds.
+			ct := r.Header.Get("Content-Type")
+			if !strings.HasPrefix(ct, "application/json") && !strings.HasPrefix(ct, "image/") {
 				writeJSON(w, http.StatusUnsupportedMediaType, map[string]string{"error": "expected application/json"})
 				return
 			}

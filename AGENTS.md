@@ -326,6 +326,11 @@ Smaller follow-ups that are *not* blocking:
   prefixed and hyphen-free (see golden rule 10). A rescan derives the same id
   from the same file path, so never "fix" an id by hand: change the key, not
   the string.
+* **A playlist cover can be a user image.** Stored under the artwork cache
+  (`playlist-custom/<playlist id>`), served by `getCoverArt` with the content
+  hash in the ETag/URL, and it replaces the composed collage. The upload route
+  is the one place `/api` accepts a non-JSON mutation (`image/*`), which is
+  safe because a browser cannot send that from a cross-site form.
 * **`/rest` POST bodies are parsed once, in `dispatch`.** The OpenSubsonic
   `formPost` extension is advertised, so clients such as Feishin send every
   parameter (including `u`/`s`/`t` and `f`) in an urlencoded body. Auth,
