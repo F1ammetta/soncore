@@ -317,6 +317,19 @@ Smaller follow-ups that are *not* blocking:
 * **Bump `db.AnalyzerVersion` whenever a descriptor is added or its meaning
   changes.** Otherwise existing rows keep NULLs forever, because the backfill
   only looks for tracks with no row at all.
+* **`/rest` POST bodies are parsed once, in `dispatch`.** The OpenSubsonic
+  `formPost` extension is advertised, so clients such as Feishin send every
+  parameter (including `u`/`s`/`t` and `f`) in an urlencoded body. Auth,
+  `requestValue` and the handlers read the merged `r.Form`; never go back to
+  `r.URL.Query()` in a `/rest` path or POST clients silently become
+  unauthenticated.
+* **Clients validate payload fields, not just envelopes.** Songs need
+  `artists`/`albumArtists`, `isVideo`, `discNumber`, `parent`; albums need
+  `title`/`album` and a `song` array; `scanStatus` needs `folderCount`;
+  `playQueue` needs `changed`/`changedBy`/`entry`; `getIndexes` needs `child`
+  and `shortcut`. Empty lists must marshal as `[]`, not `null`. A missing
+  method or field shows up as "failed to finish initialization", not as an
+  error message.
 * **`sqlite3` CLI cannot open the database** once `track_vectors` exists: the
   CLI lacks sqlite-vec. Inspect data through the API or a Go program that
   imports `internal/db`.
