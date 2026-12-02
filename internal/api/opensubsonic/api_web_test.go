@@ -642,3 +642,43 @@ func TestRefreshDueMixes(t *testing.T) {
 		t.Errorf("manual-only mix was refreshed automatically")
 	}
 }
+
+// A single and the album cut can sit at distance ~0; the neighbour list must
+// not show the same song twice.
+func TestAPITrackAnalysisDeduplicatesEditions(t *testing.T) {
+	e := newTestEnv(t)
+	seedWebLibrary(t, e)
+	cookie := e.login(t)
+	ctx := context.Background()
+
+	if err := e.db.UpsertTrack(ctx, db.Track{
+		ID: "track-dup", AlbumID: "album-artist-a", ArtistID: "artist-a",
+		Title: "A1 (Single)", SortTitle: "A1 (Single)", TrackNumber: 9, DiscNumber: 1,
+		Year: 2024, Genre: "Test", DurationMS: 180_000, Bitrate: 900,
+		SampleRate: 44100, Channels: 2, BitDepth: 16, Format: "flac",
+		FilePath: "/music/track-dup.flac", FileMTime: 1, FileSize: 1,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	v := make([]float32, db.VectorDim)
+	v[0] = 1
+	if err := e.db.UpsertTrackVector(ctx, "track-dup", v); err != nil {
+		t.Fatal(err)
+	}
+
+	status, raw := e.apiDo(t, http.MethodGet, "/api/tracks/track-0/analysis", cookie, nil)
+	if status != http.StatusOK {
+		t.Fatalf("status %d: %s", status, raw)
+	}
+	body := decodeMap(t, raw)
+	neighbours, _ := body["neighbours"].([]any)
+	if len(neighbours) == 0 {
+		t.Fatal("no neighbours")
+	}
+	for _, n := range neighbours {
+		title, _ := n.(map[string]any)["track"].(map[string]any)["title"].(string)
+		if title == "A1 (Single)" {
+			t.Errorf("alternate edition leaked into neighbours: %v", title)
+		}
+	}
+}

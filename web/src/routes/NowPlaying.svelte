@@ -555,13 +555,15 @@
             {/each}
           </div>
 
-          <button
-            type="button"
-            onclick={retryLyrics}
-            disabled={retrying}
-            class="rounded border border-line px-2 py-1 text-[11px] text-ink-dim hover:border-accent/40 hover:text-accent disabled:opacity-40"
-            title="Look for lyrics again"
-          >{retrying ? 'Looking…' : 'Retry'}</button>
+          {#if status !== 'ready' || !doc?.found}
+            <button
+              type="button"
+              onclick={retryLyrics}
+              disabled={retrying}
+              class="rounded border border-line px-2 py-1 text-[11px] text-ink-dim hover:border-accent/40 hover:text-accent disabled:opacity-40"
+              title="Look for lyrics again"
+            >{retrying ? 'Looking…' : 'Retry'}</button>
+          {/if}
         </div>
 
         {#if !following && activeIndex >= 0}

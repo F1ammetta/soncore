@@ -8,7 +8,7 @@ import (
 )
 
 func solid(c color.RGBA) image.Image {
-	img := image.NewRGBA(image.Rect(0, 0, 100, 100))
+	img := image.NewRGBA(image.Rect(0, 0, 200, 200))
 	draw.Draw(img, img.Bounds(), image.NewUniform(c), image.Point{}, draw.Src)
 	return img
 }
@@ -29,17 +29,17 @@ func TestComposeFillsEverySlot(t *testing.T) {
 			want:  [4]color.RGBA{red, green, blue, red},
 		},
 		{
-			name:  "three cycles",
+			name:  "three use distinct slots",
 			tiles: []image.Image{solid(red), solid(green), solid(blue)},
-			want:  [4]color.RGBA{red, green, blue, red},
+			want:  [4]color.RGBA{red, green, red, blue},
 		},
 		{
-			name:  "two cycles",
+			name:  "two split vertically",
 			tiles: []image.Image{solid(red), solid(green)},
 			want:  [4]color.RGBA{red, green, red, green},
 		},
 		{
-			name:  "one repeats",
+			name:  "one fills the square",
 			tiles: []image.Image{solid(red)},
 			want:  [4]color.RGBA{red, red, red, red},
 		},

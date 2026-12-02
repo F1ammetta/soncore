@@ -18,7 +18,7 @@
     <link rel="icon" href="/assets/icons/icon-32.png?v=2" sizes="32x32" type="image/png" />
     <link rel="icon" href="/assets/icons/icon-192.png?v=2" sizes="192x192" type="image/png" />
     <link rel="apple-touch-icon" href="/assets/icons/icon-180.png?v=2" />
-    <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/styles.css?v=3" />
 
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Soncore" />
@@ -200,11 +200,12 @@
     <header class="site-header">
       <div class="wrap header-inner">
         <a class="brand" href="/" aria-label="Soncore home">
-          <img src="/assets/logo.png?v=2" alt="" width="28" height="28" />
+          <img src="/assets/icons/icon-48.png?v=2" alt="" width="28" height="28" />
           <span>Soncore</span>
         </a>
         <nav aria-label="Main">
           <a href="#features">Features</a>
+          <a href="#screens">Screens</a>
           <a href="#why">Why self-host</a>
           <a href="#how">How it works</a>
           <a href="#compare">Compare</a>
@@ -212,6 +213,19 @@
           <a href="#faq">FAQ</a>
         </nav>
         <a class="button ghost small" href="https://github.com/F1ammetta/soncore">GitHub</a>
+        <details class="mobile-menu">
+          <summary>Menu</summary>
+          <div class="mobile-menu-panel">
+            <a href="#features">Features</a>
+            <a href="#screens">Screens</a>
+            <a href="#why">Why self-host</a>
+            <a href="#how">How it works</a>
+            <a href="#compare">Compare</a>
+            <a href="#install">Install</a>
+            <a href="#faq">FAQ</a>
+            <a href="https://github.com/F1ammetta/soncore">GitHub</a>
+          </div>
+        </details>
       </div>
     </header>
 
@@ -400,6 +414,42 @@
         </div>
       </section>
 
+      <section id="screens" class="section">
+        <div class="wrap">
+          <p class="eyebrow">A look inside</p>
+          <h2 class="section-title">The web UI is part of the server.</h2>
+          <div class="shots">
+            <figure class="shot-wide">
+              <img
+                src="/assets/screens/now-playing.jpg"
+                alt="Soncore Now Playing with synced lyrics, timing offset and text-size controls"
+                width="1280" height="800" loading="lazy" decoding="async"
+              />
+              <figcaption>Now Playing — synced lyrics, timing nudges, text size.</figcaption>
+            </figure>
+            <figure>
+              <img
+                src="/assets/screens/acoustic-map.jpg"
+                alt="Soncore acoustic map with cluster regions and a selected track's nearest neighbours"
+                width="1280" height="800" loading="lazy" decoding="async"
+              />
+              <figcaption>Acoustic map — clusters, explained variance, neighbours.</figcaption>
+            </figure>
+            <figure>
+              <img
+                src="/assets/screens/smart-mix.jpg"
+                alt="Soncore smart mix editor with harmonic ordering and per-transition key and tempo"
+                width="1280" height="800" loading="lazy" decoding="async"
+              />
+              <figcaption>Smart mixes — harmonic order, key and tempo transitions.</figcaption>
+            </figure>
+          </div>
+          <p class="footnote">
+            Captured from the 1,931-track reference library. No mockups.
+          </p>
+        </div>
+      </section>
+
       <section id="why" class="section alt">
         <div class="wrap">
           <p class="eyebrow">Why self-host</p>
@@ -506,37 +556,28 @@
             <p class="eyebrow">Install</p>
             <h2 class="section-title">One binary, one folder.</h2>
             <p>
-              Download a prebuilt Linux binary, or build with Go 1.26+ (Rust only
-              for the compute plane), install it, and point a systemd unit at
-              your music folder. The server never runs Node. A multi-arch image
-              is published at <code>ghcr.io/f1ammetta/soncore</code>; the
-              included <code>compose.yml</code> pulls it by default.
+              Run the multi-arch container in a few commands, or follow the
+              systemd guide for the single binary. The server never runs Node.
+              The image is published at <code>ghcr.io/f1ammetta/soncore</code>.
             </p>
             <p class="meta">
               Linux · amd64/arm64 · <code>ffmpeg</code>/<code>ffprobe</code> ·
               ~500 MB RSS with embeddings ·
               <a href="https://github.com/F1ammetta/soncore/releases/latest">latest release</a> ·
-              <a href="https://github.com/F1ammetta/soncore/pkgs/container/soncore">container image</a>
+              <a href="https://github.com/F1ammetta/soncore/pkgs/container/soncore">container image</a> ·
+              <a href="https://github.com/F1ammetta/soncore/blob/main/docs/INSTALL.md">install guide</a>
             </p>
           </div>
           <div class="terminal" aria-label="Install commands">
             <div class="terminal-bar"><i></i><i></i><i></i><span>shell</span></div>
-            <pre><code><span class="c"># prebuilt binary (amd64/arm64) from the releases page</span>
-curl -LO https://github.com/F1ammetta/soncore/releases/latest/download/SHA256SUMS.txt
-
-<span class="c"># or build: Go + Rust + ONNX Runtime</span>
+            <pre><code><span class="c"># container image (amd64/arm64), with the compose file from the repo</span>
 git clone https://github.com/F1ammetta/soncore
 cd soncore
-make build-embed
+cp deploy/docker.env.example .env
+<span class="c"># set SONCORE_MUSIC_PATH and SONCORE_ADMIN_PASSWORD in .env</span>
+docker compose pull && docker compose up -d
 
-<span class="c"># optional CLAP weights (Apache-2.0, ~156 MB, pinned)</span>
-make models
-
-sudo install -m755 bin/soncore /usr/local/bin/
-sudo systemctl enable --now soncore
-
-<span class="c"># or pull the multi-arch image</span>
-docker pull ghcr.io/f1ammetta/soncore:latest</code></pre>
+<span class="c"># binary + systemd: see docs/INSTALL.md</span></code></pre>
           </div>
         </div>
       </section>
@@ -672,7 +713,7 @@ docker pull ghcr.io/f1ammetta/soncore:latest</code></pre>
     <footer class="site-footer">
       <div class="wrap footer-inner">
         <div class="brand">
-          <img src="/assets/logo.png?v=2" alt="" width="22" height="22" />
+          <img src="/assets/icons/icon-48.png?v=2" alt="" width="22" height="22" />
           <span>Soncore</span>
         </div>
         <nav aria-label="Footer">

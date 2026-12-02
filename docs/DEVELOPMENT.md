@@ -612,8 +612,9 @@ profile sending `u=test&p=test`, not from the account being tested.
 make release VERSION=0.1.0
 ```
 
-This requires a clean `main` that matches `origin/main`; it tags the version and
-pushes the tag. The Release workflow then builds DSP+embeddings binaries on
+This requires a clean `main` that matches `origin/main`, with
+`site/index.html` (`softwareVersion`) and `AGENTS.md` (`Current state`) already
+updated to the release version; it tags the version and pushes the tag. The Release workflow then builds DSP+embeddings binaries on
 native amd64 and arm64 runners, packages each with the licence and third-party
 notices, generates `SHA256SUMS.txt`, and publishes the GitHub release. Tags are
 protected against update/deletion by a repository ruleset.

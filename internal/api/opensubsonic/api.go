@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -343,6 +344,7 @@ func (h *Handler) apiTrackAnalysis(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	list := make([]neighbour, 0, 10)
+	seen := map[string]bool{neighbourKey(track.ArtistName, track.Title): true}
 	for _, hit := range hits {
 		if hit.TrackID == id {
 			continue
@@ -351,6 +353,13 @@ func (h *Handler) apiTrackAnalysis(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			continue
 		}
+		// A single and the album cut often sit at distance ~0. Deduplicate
+		// alternate editions by artist + normalised title, not just by id.
+		key := neighbourKey(t.ArtistName, t.Title)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
 		list = append(list, neighbour{
 			Track:      telemetryTrack(*t, featuresOf(ctx, h, t.ID)),
 			Similarity: round4(hit.Similarity),
@@ -611,4 +620,31 @@ func (h *Handler) refreshRecommendations(ctx context.Context) {
 			h.Log.Warn("recommendations: refresh", "user", uid, "err", err)
 		}
 	}
+}
+
+// neighbourKey folds alternate editions together: "Usseewa (Single)" and
+// "Usseewa" must not both appear in a track's own neighbour list.
+func neighbourKey(artist, title string) string {
+	clean := func(s string) string {
+		s = strings.ToLower(s)
+		if i := strings.IndexAny(s, "(["); i >= 0 {
+			s = s[:i]
+		}
+		for _, word := range []string{
+			"remaster", "remastered", "single", "album", "version",
+			"deluxe", "edition", "explicit", "feat", "ft",
+		} {
+			s = strings.ReplaceAll(s, word, " ")
+		}
+		var b strings.Builder
+		for _, r := range s {
+			if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+				b.WriteRune(r)
+			} else {
+				b.WriteByte(' ')
+			}
+		}
+		return strings.Join(strings.Fields(b.String()), " ")
+	}
+	return clean(artist) + "|" + clean(title)
 }

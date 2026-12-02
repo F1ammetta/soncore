@@ -306,7 +306,7 @@
         {player.current ? `Now playing ${player.current.title} by ${player.current.artist ?? 'unknown artist'}` : ''}
       </div>
       <PlayerDock />
-      <MobileNav />
+      <MobileNav admin={user.admin} />
     </div>
   </div>
   <QueueDrawer />

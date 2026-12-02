@@ -70,7 +70,7 @@
         </span>
         <span class="block p-3">
           <span class="block truncate text-sm text-ink group-hover:text-accent">{title}</span>
-          {#if subtitle}<span class="mt-0.5 block truncate text-xs text-ink-dim">{subtitle}</span>{/if}
+          {#if subtitle}<span class="mt-0.5 block line-clamp-2 text-xs text-ink-dim" title={subtitle}>{subtitle}</span>{/if}
           {#if meta}<span class="mt-1 block truncate text-[11px] text-ink-dim">{meta}</span>{/if}
         </span>
       </div>
