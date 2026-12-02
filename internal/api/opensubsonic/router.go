@@ -201,6 +201,8 @@ func (h *Handler) Routes() http.Handler {
 			pr.Get("/tracks/{id}", h.apiTrack)
 			pr.Get("/tracks/{id}/analysis", h.apiTrackAnalysis)
 			pr.Post("/tracks/{id}/reanalyze", h.apiReanalyze)
+			pr.Get("/tracks/{id}/lyrics", h.apiLyrics)
+			pr.Post("/tracks/{id}/lyrics/refresh", h.apiLyrics)
 
 			pr.Get("/mixes", h.apiListMixes)
 			pr.Post("/mixes", h.apiCreateMix)

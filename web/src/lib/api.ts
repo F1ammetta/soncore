@@ -96,13 +96,15 @@ export type Playlist = {
   entries: Track[]
 }
 
-export type LyricsLine = { start?: number; value: string }
-export type Lyrics = {
-  displayArtist?: string
-  displayTitle?: string
+export type LyricsLine = { start: number; value: string }
+export type LyricsDoc = {
+  found: boolean
+  source?: string
   synced: boolean
   lang?: string
-  line?: LyricsLine[]
+  offsetMs: number
+  lines: LyricsLine[]
+  plain?: string
 }
 
 export type VibeResponse = {
@@ -561,6 +563,13 @@ export const api = {
       method: 'POST',
       body: '{}',
     }),
+  lyrics: (trackId: string) =>
+    request<LyricsDoc>(`/api/tracks/${encodeURIComponent(trackId)}/lyrics`),
+  refreshLyrics: (trackId: string) =>
+    request<LyricsDoc>(`/api/tracks/${encodeURIComponent(trackId)}/lyrics/refresh`, {
+      method: 'POST',
+      body: '{}',
+    }),
 
   mixes: () => request<{ mixes: Mix[] }>('/api/mixes'),
   mix: (id: string, count = 20) =>
@@ -757,12 +766,6 @@ export const subsonic = {
     return trackFromSong(res.song ?? ({} as Song))
   },
 
-  lyrics: async (id: string): Promise<Lyrics | null> => {
-    const res = await rest<{ lyricsList?: { structuredLyrics?: Lyrics[] } }>('getLyricsBySongId', {
-      id,
-    })
-    return res.lyricsList?.structuredLyrics?.[0] ?? null
-  },
 
   albumList: async (
     type: 'newest' | 'recent' | 'alphabeticalByName' | 'random' | 'starred' | 'frequent',

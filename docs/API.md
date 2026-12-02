@@ -82,6 +82,7 @@ Subsonic token auth:
 | `GET /api/library/albums`, `/api/library/artists` | Browsing |
 | `GET /api/tracks/{id}` | One track + telemetry |
 | `GET /api/tracks/{id}/analysis` | Raw features, named components, neighbours |
+| `GET/POST /api/tracks/{id}/lyrics` | Lyrics document with source, synced flag, offset and lines; POST is `…/lyrics/refresh` and drops the cache first |
 | `POST /api/tracks/{id}/reanalyze` | Re-queue one track |
 | `GET/POST /api/mixes`, `GET/PATCH/DELETE /api/mixes/{id}` | Smart mix CRUD |
 | `PUT/DELETE /api/playlists/{id}/cover` | Custom playlist cover (raw `image/*` body, owner or admin); without one a playlist shows the composed collage |

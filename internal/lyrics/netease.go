@@ -30,9 +30,10 @@ func (n *NetEase) Name() string { return SourceNetEase }
 type neteaseSearch struct {
 	Result struct {
 		Songs []struct {
-			ID      int64  `json:"id"`
-			Name    string `json:"name"`
-			Artists []struct {
+			ID       int64  `json:"id"`
+			Name     string `json:"name"`
+			Duration int64  `json:"duration"`
+			Artists  []struct {
 				Name string `json:"name"`
 			} `json:"artists"`
 		} `json:"songs"`
@@ -59,7 +60,7 @@ func (n *NetEase) Fetch(ctx context.Context, client *http.Client, q Query) (*Res
 
 	var lastErr error = ErrNotFound
 	for _, title := range titleVariants(q.Title) {
-		res, err := n.fetchOne(ctx, client, base, q.Artist, title)
+		res, err := n.fetchOne(ctx, client, base, q, title)
 		if err == nil {
 			return res, nil
 		}
@@ -70,7 +71,8 @@ func (n *NetEase) Fetch(ctx context.Context, client *http.Client, q Query) (*Res
 	return nil, lastErr
 }
 
-func (n *NetEase) fetchOne(ctx context.Context, client *http.Client, base, artist, title string) (*Result, error) {
+func (n *NetEase) fetchOne(ctx context.Context, client *http.Client, base string, q Query, title string) (*Result, error) {
+	artist := q.Artist
 	// Search by "artist title" when the artist is known; NetEase rank is
 	// better with the artist included.
 	term := title
@@ -88,15 +90,29 @@ func (n *NetEase) fetchOne(ctx context.Context, client *http.Client, base, artis
 		return nil, ErrNotFound
 	}
 
-	// Prefer a song whose title matches; the first result is often a cover.
+	// Prefer an exact title with a matching duration; the first result is
+	// often a cover or a live version whose timings drift.
 	var id int64
+	bestScore := -1
 	for _, s := range found.Result.Songs {
-		if id == 0 {
-			id = s.ID
+		score := 0
+		if strings.EqualFold(strings.TrimSpace(s.Name), strings.TrimSpace(title)) {
+			score += 2
+		} else if !strings.Contains(strings.ToLower(s.Name), strings.ToLower(title)) {
+			continue
 		}
-		if strings.EqualFold(strings.TrimSpace(s.Name), title) {
-			id = s.ID
-			break
+		if q.DurationMS > 0 && s.Duration > 0 {
+			diff := s.Duration - q.DurationMS
+			if diff < 0 {
+				diff = -diff
+			}
+			if diff > durationTolerance {
+				continue
+			}
+			score += 2
+		}
+		if score > bestScore {
+			id, bestScore = s.ID, score
 		}
 	}
 	if id == 0 {
@@ -114,9 +130,10 @@ func (n *NetEase) fetchOne(ctx context.Context, client *http.Client, base, artis
 		return nil, ErrNotFound
 	}
 	out := &Result{Source: SourceNetEase}
-	if lines := ParseLRC(raw); len(lines) > 0 {
+	if lines, offset := ParseLRCWithOffset(raw); len(lines) > 0 {
 		out.Lines = lines
 		out.Synced = true
+		out.OffsetMS = offset
 		out.Plain = plainFrom(lines)
 		// A translation, when present, is appended as extra timed lines so
 		// clients that render both get the bilingual experience.

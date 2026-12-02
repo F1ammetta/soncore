@@ -478,7 +478,9 @@ type StructuredLyrics struct {
 
 // Line is a single lyrics line with a millisecond offset.
 type Line struct {
-	Start int64  `json:"start,omitempty" xml:"start,attr,omitempty"`
+	// Start is milliseconds from the beginning; zero is a valid start (the
+	// first line of many files), so it must not be omitted.
+	Start int64  `json:"start" xml:"start,attr"`
 	Value string `json:"value" xml:",chardata"`
 }
 

@@ -48,6 +48,8 @@ class Player {
   private finishedToken = -1
   private retried = false
   private queueSaveTimer: ReturnType<typeof setTimeout> | null = null
+  private rafId: number | null = null
+  private lastRafPosition = 0
 
   // ---------------------------------------------------------------- plumbing
 
@@ -61,6 +63,9 @@ class Player {
     el.addEventListener('timeupdate', () => {
       this.position = el.currentTime
     })
+    el.addEventListener('play', () => this.startTicker())
+    el.addEventListener('pause', () => this.stopTicker())
+    el.addEventListener('ended', () => this.stopTicker())
     el.addEventListener('durationchange', () => {
       this.duration = Number.isFinite(el.duration) ? el.duration : 0
     })
@@ -82,6 +87,32 @@ class Player {
     this.el = el
     this.installMediaSession()
     return el
+  }
+
+  /**
+   * Position updates at ~60 Hz while playing. `timeupdate` fires at ~4 Hz,
+   * which made lyric highlighting lag the vocal by up to 250 ms.
+   */
+  private startTicker(): void {
+    if (this.rafId != null || typeof requestAnimationFrame === 'undefined') return
+    const tick = () => {
+      const el = this.el
+      if (!el || el.paused) {
+        this.rafId = null
+        return
+      }
+      if (Math.abs(el.currentTime - this.lastRafPosition) >= 0.03) {
+        this.lastRafPosition = el.currentTime
+        this.position = el.currentTime
+      }
+      this.rafId = requestAnimationFrame(tick)
+    }
+    this.rafId = requestAnimationFrame(tick)
+  }
+
+  private stopTicker(): void {
+    if (this.rafId != null) cancelAnimationFrame(this.rafId)
+    this.rafId = null
   }
 
   private refreshBuffered(): void {
