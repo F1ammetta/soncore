@@ -101,9 +101,9 @@ func (h *Handler) respondPlaylist(w http.ResponseWriter, r *http.Request, id str
 // the immutable cache.
 func playlistCoverHash(pl db.Playlist) string {
 	h := fnv.New32a()
-	// v2: the collage layout changed (fewer than four covers no longer
-	// cycle), so every generated cover URL must change once.
-	fmt.Fprintf(h, "v2|%s|%d|%d|%s", pl.ID, pl.UpdatedAt, pl.SongCount, pl.Name)
+	// v3: fewer than four covers now use full 1:1 quadrants instead of cropped
+	// strips, so every generated cover URL must change once.
+	fmt.Fprintf(h, "v3|%s|%d|%d|%s", pl.ID, pl.UpdatedAt, pl.SongCount, pl.Name)
 	return fmt.Sprintf("%08x", h.Sum32())
 }
 

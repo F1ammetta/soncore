@@ -29,14 +29,14 @@ func TestComposeFillsEverySlot(t *testing.T) {
 			want:  [4]color.RGBA{red, green, blue, red},
 		},
 		{
-			name:  "three use distinct slots",
+			name:  "three use three quadrants",
 			tiles: []image.Image{solid(red), solid(green), solid(blue)},
-			want:  [4]color.RGBA{red, green, red, blue},
+			want:  [4]color.RGBA{red, green, blue, {}},
 		},
 		{
-			name:  "two split vertically",
+			name:  "two use opposite corners",
 			tiles: []image.Image{solid(red), solid(green)},
-			want:  [4]color.RGBA{red, green, red, green},
+			want:  [4]color.RGBA{red, {}, {}, green},
 		},
 		{
 			name:  "one fills the square",
