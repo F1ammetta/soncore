@@ -48,7 +48,7 @@ func TestComposeFillsEverySlot(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			dst := image.NewRGBA(image.Rect(0, 0, 200, 200))
-			compose(dst, tc.tiles, 200)
+			compose(dst, tc.tiles, 200, 200)
 			points := [4]image.Point{{50, 50}, {150, 50}, {50, 150}, {150, 150}}
 			for i, p := range points {
 				got := dst.RGBAAt(p.X, p.Y)
@@ -57,5 +57,21 @@ func TestComposeFillsEverySlot(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// If a multi-cover layout loses its other tiles, the survivor must stay in a
+// quadrant; a half-size source drawn across the square would look clipped.
+func TestComposeHalfSizeSingleStaysInQuadrant(t *testing.T) {
+	red := color.RGBA{220, 30, 30, 255}
+	dst := image.NewRGBA(image.Rect(0, 0, 200, 200))
+	compose(dst, []image.Image{solid(red)}, 200, 100)
+	if got := dst.RGBAAt(50, 50); got != red {
+		t.Errorf("surviving tile did not fill its quadrant: %v", got)
+	}
+	for _, p := range []image.Point{{150, 50}, {50, 150}, {150, 150}} {
+		if got := dst.RGBAAt(p.X, p.Y); got != (color.RGBA{}) {
+			t.Errorf("quadrant %v should stay gradient, got %v", p, got)
+		}
 	}
 }
