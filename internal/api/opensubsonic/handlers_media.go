@@ -214,8 +214,13 @@ func (h *Handler) servePlaylistCover(w http.ResponseWriter, r *http.Request, id 
 			WriteError(w, r, ErrGeneric, "Cover art unavailable", h.Cfg.DefaultFormat)
 			return
 		}
-		h.serveArtFileCached(w, r, path, fmt.Sprintf(`"pl-%s-%d"`, customHash, size),
-			"public, max-age=31536000, immutable")
+		// A hashed id is content-addressed and may be cached forever; the bare
+		// `pl-<id>` must revalidate, or a client would pin the old image.
+		cacheControl := "public, max-age=0, must-revalidate"
+		if want != "" {
+			cacheControl = "public, max-age=31536000, immutable"
+		}
+		h.serveArtFileCached(w, r, path, fmt.Sprintf(`"pl-%s-%d"`, customHash, size), cacheControl)
 		return
 	}
 
@@ -245,9 +250,13 @@ func (h *Handler) servePlaylistCover(w http.ResponseWriter, r *http.Request, id 
 		WriteError(w, r, ErrGeneric, "Cover art unavailable", h.Cfg.DefaultFormat)
 		return
 	}
-	// The URL is stable per playlist, so it cannot be immutable: revalidate
-	// with the ETag instead.
-	h.serveArtFileCached(w, r, path, fmt.Sprintf(`"pl-%s-%d"`, hash, size), "public, max-age=0, must-revalidate")
+	// Collage ids carry the playlist fingerprint when the client used one, so
+	// a hashed URL is immutable; the bare id revalidates with the ETag.
+	collageCache := "public, max-age=0, must-revalidate"
+	if want != "" {
+		collageCache = "public, max-age=31536000, immutable"
+	}
+	h.serveArtFileCached(w, r, path, fmt.Sprintf(`"pl-%s-%d"`, hash, size), collageCache)
 }
 
 // serveArtFile writes a cached image with the immutable caching policy covers

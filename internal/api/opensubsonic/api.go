@@ -377,7 +377,7 @@ func (h *Handler) apiListRecommendations(w http.ResponseWriter, r *http.Request)
 		if err != nil {
 			continue
 		}
-		coverByRec[rec.ID] = playlistCoverID(*pl)
+		coverByRec[rec.ID] = h.playlistCoverID(*pl)
 		tracksByRec[rec.ID] = tracks
 		for _, t := range tracks {
 			allIDs = append(allIDs, t.ID)

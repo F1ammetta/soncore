@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"time"
 )
 
@@ -23,6 +24,24 @@ type Playlist struct {
 	Generated           bool
 	RefreshIntervalMins int
 	GeneratedAt         int64
+}
+
+// TouchPlaylist moves updated_at. Replacing a playlist's cover changes what
+// clients should show, and a client that caches artwork per playlist only
+// notices through the `changed` timestamp.
+func (d *DB) TouchPlaylist(ctx context.Context, id string) error {
+	res, err := d.ExecContext(ctx, `UPDATE playlists SET updated_at = ? WHERE id = ?`, time.Now().Unix(), id)
+	if err != nil {
+		return fmt.Errorf("touch playlist: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 // ListPlaylists returns a user's playlists (or all when userID is empty).

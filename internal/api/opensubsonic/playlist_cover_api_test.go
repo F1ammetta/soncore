@@ -85,12 +85,29 @@ func TestPlaylistCoverUpload(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("upload status %d: %s", code, raw)
 	}
-	if out := decodeMap(t, raw); out["custom"] != true {
+	out := decodeMap(t, raw)
+	if out["custom"] != true {
 		t.Errorf("upload response = %s", raw)
+	}
+	// The cover id must change, or a client that cached the collage keeps it.
+	after, _ := out["coverArt"].(string)
+	if after == coverID {
+		t.Errorf("cover id did not change after upload: %q", after)
+	}
+	if !strings.HasPrefix(after, "pl-"+id+"-") {
+		t.Errorf("cover id = %q, want pl-<id>-<hash>", after)
+	}
+
+	// The playlist's `changed` timestamp moves too, so clients re-sync it.
+	_, body = e.get(t, "/rest/getPlaylist?f=json&id="+id+"&"+authQuery())
+	env = decodeEnvelope(t, body)
+	changed, _ := env["playlist"].(map[string]any)["changed"].(string)
+	if changed == "" {
+		t.Errorf("playlist has no changed timestamp: %s", body)
 	}
 
 	// getCoverArt now serves the custom image, at the requested size.
-	resp, img := e.get(t, "/rest/getCoverArt?f=json&id="+coverID+"&size=256&"+authQuery())
+	resp, img := e.get(t, "/rest/getCoverArt?f=json&id="+after+"&size=256&"+authQuery())
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("cover status %d", resp.StatusCode)
 	}
@@ -115,7 +132,8 @@ func TestPlaylistCoverUpload(t *testing.T) {
 	if code, raw := e.upload(t, http.MethodDelete, "/api/playlists/"+id+"/cover", cookie, "application/json", nil); code != http.StatusOK {
 		t.Fatalf("delete status %d: %s", code, raw)
 	}
-	resp, img = e.get(t, "/rest/getCoverArt?f=json&id="+coverID+"&size=256&"+authQuery())
+	// The bare id still resolves for clients that build it themselves.
+	resp, img = e.get(t, "/rest/getCoverArt?f=json&id=pl-"+id+"&size=256&"+authQuery())
 	if resp.StatusCode != http.StatusOK || len(img) == 0 {
 		t.Fatalf("collage cover status %d (%d bytes)", resp.StatusCode, len(img))
 	}
