@@ -46,9 +46,9 @@ func (c *Cache) PlaylistCover(ctx context.Context, key string, sources []CoverSo
 	from, to := paletteFor(key)
 	fillGradient(img, from, to)
 
-	tiles := c.loadTiles(ctx, sources, size)
+	tiles, tileSize := c.loadTiles(ctx, sources, size)
 	if len(tiles) > 0 {
-		compose(img, tiles, size)
+		compose(img, tiles, size, tileSize)
 		// Unify the quadrants: album art from four records can clash.
 		draw.Draw(img, img.Bounds(), image.NewUniform(color.RGBA{0, 0, 0, 28}), image.Point{}, draw.Over)
 	} else {
@@ -82,7 +82,7 @@ func (c *Cache) PlaylistCover(ctx context.Context, key string, sources []CoverSo
 // The four lookups run concurrently: with the online fallback enabled a cache
 // miss costs a network round trip, and serialising four of them would make the
 // first render of a playlist cover take seconds.
-func (c *Cache) loadTiles(ctx context.Context, sources []CoverSource, size int) []image.Image {
+func (c *Cache) loadTiles(ctx context.Context, sources []CoverSource, size int) ([]image.Image, int) {
 	if len(sources) > 4 {
 		sources = sources[:4]
 	}
@@ -99,7 +99,7 @@ func (c *Cache) loadTiles(ctx context.Context, sources []CoverSource, size int) 
 		unique = append(unique, src)
 	}
 	if len(unique) == 0 {
-		return nil
+		return nil, size
 	}
 
 	// One cover fills the square; every multi-cover layout uses 1:1 quadrants.
@@ -149,7 +149,7 @@ func (c *Cache) loadTiles(ctx context.Context, sources []CoverSource, size int) 
 			out = append(out, img)
 		}
 	}
-	return out
+	return out, tileSize
 }
 
 // compose lays the decoded covers out without stretching them.
@@ -158,7 +158,7 @@ func (c *Cache) loadTiles(ctx context.Context, sources []CoverSource, size int) 
 // in opposite corners, three use three corners, and four use the 2x2 grid. The
 // unused quadrants keep the playlist's gradient, which is better than cropping
 // the artwork into a narrow strip or repeating a cover to fill space.
-func compose(dst *image.RGBA, tiles []image.Image, size int) {
+func compose(dst *image.RGBA, tiles []image.Image, size, tileSize int) {
 	if len(tiles) == 0 {
 		return
 	}
@@ -167,7 +167,13 @@ func compose(dst *image.RGBA, tiles []image.Image, size int) {
 	var slots []slot
 	switch len(tiles) {
 	case 1:
-		slots = []slot{{0, 0, size, size}}
+		if tileSize >= size {
+			slots = []slot{{0, 0, size, size}}
+		} else {
+			// A multi-cover layout lost its other tiles; keep this one in a
+			// quadrant rather than stretching a half-size source over the square.
+			slots = []slot{{0, 0, half, half}}
+		}
 	case 2:
 		slots = []slot{
 			{0, 0, half, half},
