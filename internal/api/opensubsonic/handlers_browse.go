@@ -1,0 +1,369 @@
+package opensubsonic
+
+import (
+	"errors"
+	"net/http"
+	"strings"
+
+	"soncore/internal/auth"
+	"soncore/internal/db"
+)
+
+const defaultIgnoredArticles = "The El La Los Las Le Les"
+
+func (h *Handler) getArtists(w http.ResponseWriter, r *http.Request, _ *auth.Principal, _ params) {
+	artists, err := h.DB.ListArtists(r.Context(), false)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	env := NewEnvelope()
+	env.Artists = &Artists{
+		IgnoredArticles: defaultIgnoredArticles,
+		Index:           groupIndexes(artists, defaultIgnoredArticles),
+	}
+	Write(w, r, env, h.Cfg.DefaultFormat)
+}
+
+func (h *Handler) getIndexes(w http.ResponseWriter, r *http.Request, _ *auth.Principal, _ params) {
+	artists, err := h.DB.ListArtists(r.Context(), false)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	env := NewEnvelope()
+	env.Indexes = &Indexes{
+		IgnoredArticles: defaultIgnoredArticles,
+		LastModified:    h.DB.LastModified(r.Context()),
+		Index:           groupIndexes(artists, defaultIgnoredArticles),
+	}
+	Write(w, r, env, h.Cfg.DefaultFormat)
+}
+
+func (h *Handler) getArtist(w http.ResponseWriter, r *http.Request, _ *auth.Principal, q params) {
+	id := q.str("id", "")
+	if id == "" {
+		WriteError(w, r, ErrMissingParameter, "Required parameter is missing: id", h.Cfg.DefaultFormat)
+		return
+	}
+	artist, err := h.DB.GetArtist(r.Context(), id)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	albums, err := h.DB.ListAlbumsByArtist(r.Context(), id)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	wire := toArtist(*artist)
+	for _, a := range albums {
+		wire.Album = append(wire.Album, toAlbum(a))
+	}
+	env := NewEnvelope()
+	env.Artist = &wire
+	Write(w, r, env, h.Cfg.DefaultFormat)
+}
+
+func (h *Handler) getAlbum(w http.ResponseWriter, r *http.Request, _ *auth.Principal, q params) {
+	id := q.str("id", "")
+	if id == "" {
+		WriteError(w, r, ErrMissingParameter, "Required parameter is missing: id", h.Cfg.DefaultFormat)
+		return
+	}
+	album, err := h.DB.GetAlbum(r.Context(), id)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	tracks, err := h.DB.ListTracksByAlbum(r.Context(), id)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	out := &AlbumWithSongs{AlbumID3: toAlbum(*album)}
+	for _, t := range tracks {
+		out.Songs = append(out.Songs, toChild(t))
+	}
+	env := NewEnvelope()
+	env.Album = out
+	Write(w, r, env, h.Cfg.DefaultFormat)
+}
+
+func (h *Handler) getSong(w http.ResponseWriter, r *http.Request, _ *auth.Principal, q params) {
+	id := q.str("id", "")
+	if id == "" {
+		WriteError(w, r, ErrMissingParameter, "Required parameter is missing: id", h.Cfg.DefaultFormat)
+		return
+	}
+	track, err := h.DB.GetTrack(r.Context(), id)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	child := toChild(*track)
+	env := NewEnvelope()
+	env.Song = &child
+	Write(w, r, env, h.Cfg.DefaultFormat)
+}
+
+func (h *Handler) getMusicDirectory(w http.ResponseWriter, r *http.Request, _ *auth.Principal, q params) {
+	id := q.str("id", "1")
+
+	// Root: list artists as folders.
+	if id == "" || id == "1" {
+		artists, err := h.DB.ListArtists(r.Context(), false)
+		if err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		dir := &Directory{ID: "1", Name: "Music"}
+		for _, a := range artists {
+			dir.Children = append(dir.Children, Child{
+				ID:       a.ID,
+				IsDir:    true,
+				Title:    a.Name,
+				Artist:   a.Name,
+				CoverArt: coverArtID(a.CoverArt, a.ID),
+				Starred:  ISOPtr(a.StarredAt),
+			})
+		}
+		env := NewEnvelope()
+		env.Directory = dir
+		Write(w, r, env, h.Cfg.DefaultFormat)
+		return
+	}
+
+	if album, err := h.DB.GetAlbum(r.Context(), id); err == nil {
+		tracks, err := h.DB.ListTracksByAlbum(r.Context(), id)
+		if err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		dir := &Directory{ID: album.ID, Name: album.Name, Parent: album.ArtistID}
+		for _, t := range tracks {
+			dir.Children = append(dir.Children, toChild(t))
+		}
+		env := NewEnvelope()
+		env.Directory = dir
+		Write(w, r, env, h.Cfg.DefaultFormat)
+		return
+	} else if !errors.Is(err, db.ErrNotFound) {
+		h.fail(w, r, err)
+		return
+	}
+
+	artist, err := h.DB.GetArtist(r.Context(), id)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	albums, err := h.DB.ListAlbumsByArtist(r.Context(), id)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	dir := &Directory{ID: artist.ID, Name: artist.Name, Parent: "1"}
+	for _, a := range albums {
+		dir.Children = append(dir.Children, Child{
+			ID:       a.ID,
+			Parent:   artist.ID,
+			IsDir:    true,
+			Title:    a.Name,
+			Album:    a.Name,
+			Artist:   a.ArtistName,
+			Year:     a.Year,
+			Genre:    a.Genre,
+			CoverArt: coverArtID(a.CoverArt, a.ID),
+			Starred:  ISOPtr(a.StarredAt),
+		})
+	}
+	env := NewEnvelope()
+	env.Directory = dir
+	Write(w, r, env, h.Cfg.DefaultFormat)
+}
+
+func (h *Handler) getGenres(w http.ResponseWriter, r *http.Request, _ *auth.Principal, _ params) {
+	genres, err := h.DB.Genres(r.Context())
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	out := &Genres{}
+	for _, g := range genres {
+		out.Genres = append(out.Genres, Genre{Name: g.Name, SongCount: g.SongCount, AlbumCount: g.AlbumCount})
+	}
+	env := NewEnvelope()
+	env.Genres = out
+	Write(w, r, env, h.Cfg.DefaultFormat)
+}
+
+func (h *Handler) getAlbumList(w http.ResponseWriter, r *http.Request, p *auth.Principal, q params) {
+	h.albumList(w, r, q, false)
+}
+
+func (h *Handler) getAlbumList2(w http.ResponseWriter, r *http.Request, p *auth.Principal, q params) {
+	h.albumList(w, r, q, true)
+}
+
+func (h *Handler) albumList(w http.ResponseWriter, r *http.Request, q params, modern bool) {
+	kind := db.AlbumListType(q.str("type", "newest"))
+	albums, err := h.DB.ListAlbums(r.Context(), kind,
+		q.int("size", 50), q.int("offset", 0), q.int("fromYear", 0), q.int("toYear", 0), q.str("genre", ""))
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	list := &AlbumList{}
+	for _, a := range albums {
+		list.Albums = append(list.Albums, toAlbum(a))
+	}
+	env := NewEnvelope()
+	if modern {
+		env.AlbumList2 = list
+	} else {
+		env.AlbumList = list
+	}
+	Write(w, r, env, h.Cfg.DefaultFormat)
+}
+
+func (h *Handler) search2(w http.ResponseWriter, r *http.Request, _ *auth.Principal, q params) {
+	h.search(w, r, q, false)
+}
+
+func (h *Handler) search3(w http.ResponseWriter, r *http.Request, _ *auth.Principal, q params) {
+	h.search(w, r, q, true)
+}
+
+// normalizeSearchQuery turns the "give me everything" sentinels into an empty
+// query. Symfonium enumerates the library with `query=""` — two literal quote
+// characters — and a server that searches for that string returns nothing, so
+// the client concludes the library is empty (0 tracks).
+func normalizeSearchQuery(raw string) string {
+	q := strings.TrimSpace(raw)
+	if len(q) >= 2 {
+		if (q[0] == '"' && q[len(q)-1] == '"') || (q[0] == '\'' && q[len(q)-1] == '\'') {
+			q = strings.TrimSpace(q[1 : len(q)-1])
+		}
+	}
+	if q == "*" {
+		return ""
+	}
+	return q
+}
+
+func (h *Handler) search(w http.ResponseWriter, r *http.Request, q params, modern bool) {
+	query := normalizeSearchQuery(q.str("query", ""))
+	result, err := h.DB.Search3(r.Context(), query,
+		q.int("artistCount", 20), q.int("artistOffset", 0),
+		q.int("albumCount", 20), q.int("albumOffset", 0),
+		q.int("songCount", 20), q.int("songOffset", 0))
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+
+	out := &SearchResult{}
+	for _, a := range result.Artists {
+		out.Artists = append(out.Artists, toArtist(a))
+	}
+	for _, a := range result.Albums {
+		out.Albums = append(out.Albums, toAlbum(a))
+	}
+	for _, t := range result.Tracks {
+		out.Songs = append(out.Songs, toChild(t))
+	}
+
+	env := NewEnvelope()
+	if modern {
+		env.SearchResult3 = out
+	} else {
+		env.SearchResult2 = out
+	}
+	Write(w, r, env, h.Cfg.DefaultFormat)
+}
+
+func (h *Handler) getStarred(w http.ResponseWriter, r *http.Request, _ *auth.Principal, _ params) {
+	h.starred(w, r, false)
+}
+
+func (h *Handler) getStarred2(w http.ResponseWriter, r *http.Request, _ *auth.Principal, _ params) {
+	h.starred(w, r, true)
+}
+
+func (h *Handler) starred(w http.ResponseWriter, r *http.Request, modern bool) {
+	artists, albums, tracks, err := h.DB.Starred(r.Context())
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	out := &Starred{}
+	for _, a := range artists {
+		out.Artists = append(out.Artists, toArtist(a))
+	}
+	for _, a := range albums {
+		out.Albums = append(out.Albums, toAlbum(a))
+	}
+	for _, t := range tracks {
+		out.Songs = append(out.Songs, toChild(t))
+	}
+	env := NewEnvelope()
+	if modern {
+		env.Starred2 = out
+	} else {
+		env.Starred = out
+	}
+	Write(w, r, env, h.Cfg.DefaultFormat)
+}
+
+func (h *Handler) getRandomSongs(w http.ResponseWriter, r *http.Request, _ *auth.Principal, q params) {
+	tracks, err := h.DB.RandomTracks(r.Context(), q.int("size", 10),
+		q.str("genre", ""), q.int("fromYear", 0), q.int("toYear", 0))
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	out := &Songs{}
+	for _, t := range tracks {
+		out.Songs = append(out.Songs, toChild(t))
+	}
+	env := NewEnvelope()
+	env.RandomSongs = out
+	Write(w, r, env, h.Cfg.DefaultFormat)
+}
+
+func (h *Handler) getSongsByGenre(w http.ResponseWriter, r *http.Request, _ *auth.Principal, q params) {
+	tracks, err := h.DB.TracksByGenre(r.Context(), q.str("genre", ""),
+		q.int("count", 50), q.int("offset", 0))
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	out := &Songs{}
+	for _, t := range tracks {
+		out.Songs = append(out.Songs, toChild(t))
+	}
+	env := NewEnvelope()
+	env.SongsByGenre = out
+	Write(w, r, env, h.Cfg.DefaultFormat)
+}
+
+func (h *Handler) getTopSongs(w http.ResponseWriter, r *http.Request, _ *auth.Principal, q params) {
+	artist := q.str("artist", "")
+	if artist == "" {
+		WriteError(w, r, ErrMissingParameter, "Required parameter is missing: artist", h.Cfg.DefaultFormat)
+		return
+	}
+	tracks, err := h.DB.TopSongsByArtist(r.Context(), artist, q.int("count", 50))
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	out := &Songs{}
+	for _, t := range tracks {
+		out.Songs = append(out.Songs, toChild(t))
+	}
+	env := NewEnvelope()
+	env.TopSongs = out
+	Write(w, r, env, h.Cfg.DefaultFormat)
+}

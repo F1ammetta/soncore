@@ -1,0 +1,350 @@
+package opensubsonic
+
+import (
+	"context"
+	"log/slog"
+	"net"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+
+	"soncore/internal/artwork"
+	"soncore/internal/auth"
+	"soncore/internal/config"
+	"soncore/internal/db"
+	"soncore/internal/lyrics"
+	"soncore/internal/scrobble"
+	"soncore/internal/webui"
+)
+
+// Handler serves every /rest/* endpoint.
+type Handler struct {
+	DB      *db.DB
+	Cfg     *config.Config
+	Auth    *auth.Authenticator
+	Art     *artwork.Cache
+	Lyrics  *lyrics.Service
+	Log     *slog.Logger
+	Trigger func() // asks the scanner to start a background scan
+	// Reanalyze queues a single track for re-analysis. Nil means the feature
+	// is unavailable (e.g. a stub build).
+	Reanalyze func(trackID, path string)
+	// EmbedText embeds a prompt for semantic search. Nil disables that layer.
+	EmbedText func(ctx context.Context, prompt string) ([]float32, error)
+	// Scrobbler forwards plays to Last.fm when configured. Nil means the
+	// feature is off (no API credentials).
+	Scrobbler *scrobble.Service
+
+	routes map[string]endpoint
+}
+
+type endpoint func(w http.ResponseWriter, r *http.Request, p *auth.Principal, q params)
+
+// New builds the handler and its route table.
+func New(database *db.DB, cfg *config.Config, authenticator *auth.Authenticator, art *artwork.Cache, log *slog.Logger) *Handler {
+	lyricService := lyrics.NewService(
+		database,
+		log,
+		&http.Client{Timeout: cfg.LyricsTimeout},
+		lyrics.ProvidersFromNames(cfg.LyricsProviders),
+		cfg.LyricsNegativeTTL,
+	)
+	h := &Handler{DB: database, Cfg: cfg, Auth: authenticator, Art: art, Lyrics: lyricService, Log: log}
+	h.routes = map[string]endpoint{
+		// System
+		"ping":                      h.ping,
+		"getLicense":                h.getLicense,
+		"tokenInfo":                 h.tokenInfo,
+		"getOpenSubsonicExtensions": h.getOpenSubsonicExtensions,
+		"getMusicFolders":           h.getMusicFolders,
+		"getScanStatus":             h.getScanStatus,
+		"startScan":                 h.startScan,
+		// Browsing
+		"getIndexes":        h.getIndexes,
+		"getMusicDirectory": h.getMusicDirectory,
+		"getArtists":        h.getArtists,
+		"getArtist":         h.getArtist,
+		"getAlbum":          h.getAlbum,
+		"getSong":           h.getSong,
+		"getGenres":         h.getGenres,
+		"getAlbumList":      h.getAlbumList,
+		"getAlbumList2":     h.getAlbumList2,
+		"search2":           h.search2,
+		"search3":           h.search3,
+		// Media
+		"stream":               h.stream,
+		"download":             h.download,
+		"getCoverArt":          h.getCoverArt,
+		"getTranscodeDecision": h.transcodeDecision,
+		"getTranscodeStream":   h.transcodeStream,
+		// Similarity
+		"getSimilarSongs":       h.getSimilarSongs,
+		"getSimilarSongs2":      h.getSimilarSongs2,
+		"getSonicSimilarTracks": h.getSonicSimilarTracks,
+		"findSonicPath":         h.findSonicPath,
+		// Annotations & telemetry
+		"star":                 h.star,
+		"unstar":               h.unstar,
+		"setRating":            h.setRating,
+		"scrobble":             h.scrobble,
+		"reportPlayback":       h.reportPlayback,
+		"getStarred":           h.getStarred,
+		"getStarred2":          h.getStarred2,
+		"getRandomSongs":       h.getRandomSongs,
+		"getSongsByGenre":      h.getSongsByGenre,
+		"getTopSongs":          h.getTopSongs,
+		"getNowPlaying":        h.getNowPlaying,
+		"getPlayQueue":         h.getPlayQueue,
+		"savePlayQueue":        h.savePlayQueue,
+		"getPlayQueueByIndex":  h.getPlayQueue,
+		"savePlayQueueByIndex": h.savePlayQueue,
+		// Playlists
+		"getPlaylists":   h.getPlaylists,
+		"getPlaylist":    h.getPlaylist,
+		"createPlaylist": h.createPlaylist,
+		"updatePlaylist": h.updatePlaylist,
+		"deletePlaylist": h.deletePlaylist,
+		// Lyrics (sidecar-only until the Milestone 2 waterfall)
+		"getLyrics":         h.getLyrics,
+		"getLyricsBySongId": h.getLyricsBySongId,
+	}
+	return h
+}
+
+// Routes mounts /rest, the Web UI API, and the embedded SPA.
+//
+// Order matters: /rest, /api and /healthz are registered before the SPA
+// fallback, which answers every unmatched GET with index.html.
+func (h *Handler) Routes() http.Handler {
+	r := chi.NewRouter()
+	r.Use(middleware.Recoverer)
+	if h.Cfg.TrustProxy {
+		r.Use(middleware.RealIP)
+	}
+	r.Use(h.logMiddleware)
+
+	r.HandleFunc("/rest/{method}", h.dispatch)
+	r.HandleFunc("/rest", h.dispatch)
+	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/plain")
+		_, _ = w.Write([]byte("ok\n"))
+	})
+
+	r.Route("/api", func(ar chi.Router) {
+		// Session endpoints (unauthenticated by definition).
+		ar.Post("/login", h.webLogin)
+		ar.Post("/logout", h.webLogout)
+
+		// Last.fm redirects the browser here without our SameSite=Strict
+		// cookie; the token in the URL identifies the user.
+		ar.Get("/scrobblers/lastfm/callback", h.apiScrobblerCallback)
+
+		// Everything below requires a session cookie.
+		ar.Group(func(pr chi.Router) {
+			pr.Use(h.requireSession)
+			pr.Get("/me", h.webMe)
+
+			pr.Get("/library/tracks", h.apiLibraryTracks)
+			pr.Get("/library/albums", h.apiLibraryAlbums)
+			pr.Get("/library/artists", h.apiLibraryArtists)
+			pr.Get("/tracks/{id}", h.apiTrack)
+			pr.Get("/tracks/{id}/analysis", h.apiTrackAnalysis)
+			pr.Post("/tracks/{id}/reanalyze", h.apiReanalyze)
+
+			pr.Get("/mixes", h.apiListMixes)
+			pr.Post("/mixes", h.apiCreateMix)
+			pr.Get("/mixes/{id}", h.apiGetMix)
+			pr.Patch("/mixes/{id}", h.apiUpdateMix)
+			pr.Delete("/mixes/{id}", h.apiDeleteMix)
+
+			pr.Post("/mixes/{id}/publish", h.apiPublishMix)
+			pr.Delete("/mixes/{id}/publish", h.apiUnpublishMix)
+			pr.Post("/mixes/{id}/refresh", h.apiRefreshMix)
+
+			pr.Post("/vibe/query", h.apiVibeQuery)
+			// Account management (admin-only, enforced per handler so every
+			// route in handlers_users.go is covered).
+			pr.Get("/users", h.apiListUsers)
+			pr.Post("/users", h.apiCreateUser)
+			pr.Patch("/users/{id}", h.apiUpdateUser)
+			pr.Delete("/users/{id}", h.apiDeleteUser)
+
+			pr.Get("/scrobblers", h.apiScrobblerStatus)
+			pr.Post("/scrobblers/lastfm/connect", h.apiScrobblerConnect)
+			pr.Post("/scrobblers/lastfm/complete", h.apiScrobblerComplete)
+			pr.Delete("/scrobblers/lastfm", h.apiScrobblerDisconnect)
+
+			pr.Get("/stats", h.apiStats)
+			pr.Get("/history", h.apiHistory)
+			pr.Get("/recommendations", h.apiListRecommendations)
+			pr.Post("/recommendations/refresh", h.apiRefreshRecommendations)
+		})
+	})
+
+	// Backwards-compatible aliases for the original Web UI paths.
+	r.Route("/api/webui", func(wr chi.Router) {
+		wr.Post("/login", h.webLogin)
+		wr.Post("/logout", h.webLogout)
+		wr.Get("/me", h.webMe)
+	})
+
+	// The SPA must be mounted last so it never shadows an API route.
+	if spa, err := webui.Handler(); err == nil {
+		r.Handle("/*", spa)
+	}
+
+	return r
+}
+
+// requireSession validates the Web UI session cookie.
+//
+// Mutating requests must send `Content-Type: application/json`: a form-encoded
+// cross-site POST cannot be sent without a CORS preflight, which this server
+// never grants.
+func (h *Handler) requireSession(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cookie, err := r.Cookie(sessionCookie)
+		if err != nil {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "not signed in"})
+			return
+		}
+		claims, err := auth.ParseJWT(h.Cfg.SecretKey, cookie.Value)
+		if err != nil {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "session expired"})
+			return
+		}
+
+		// A session token outlives logout, a password reset and disabling the
+		// account (TTL is measured in weeks). Re-check the account so admin
+		// actions take effect immediately, and trust the DB for the admin bit
+		// rather than a stale claim.
+		user, err := h.DB.GetUserByID(r.Context(), claims.Sub)
+		if err != nil || !user.Enabled {
+			http.SetCookie(w, &http.Cookie{
+				Name:     sessionCookie,
+				Value:    "",
+				Path:     "/",
+				HttpOnly: true,
+				SameSite: http.SameSiteStrictMode,
+				Secure:   requestIsSecure(r),
+				MaxAge:   -1,
+			})
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "account disabled"})
+			return
+		}
+		claims.Admin = user.IsAdmin
+		claims.Name = user.Username
+
+		switch r.Method {
+		case http.MethodPost, http.MethodPatch, http.MethodPut:
+			if ct := r.Header.Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
+				writeJSON(w, http.StatusUnsupportedMediaType, map[string]string{"error": "expected application/json"})
+				return
+			}
+		}
+
+		ctx := auth.WithClaims(r.Context(), claims)
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+func (h *Handler) dispatch(w http.ResponseWriter, r *http.Request) {
+	method := chi.URLParam(r, "method")
+	method = strings.TrimSuffix(method, ".view")
+	if method == "" {
+		method = "ping"
+	}
+
+	fn, ok := h.routes[method]
+	if !ok {
+		WriteError(w, r, ErrNotFound, "unknown method: "+method, h.Cfg.DefaultFormat)
+		return
+	}
+
+	var principal *auth.Principal
+	if method != "getOpenSubsonicExtensions" {
+		p, err := h.Auth.Authenticate(r)
+		if err != nil {
+			// The first-party UI has no Subsonic password, only a session
+			// cookie. Fall back to it when no Subsonic credentials were
+			// supplied at all (never when they were supplied and rejected).
+			if err == auth.ErrNoCredentials {
+				if cp, ok := h.principalFromSession(r); ok {
+					principal = cp
+				}
+			}
+			if principal == nil {
+				code := ErrWrongCredentials
+				msg := "Wrong username or password"
+				if err == auth.ErrNoCredentials {
+					msg = "Required parameter is missing: authentication"
+				}
+				h.Log.Warn("auth failed", "method", method, "ip", clientIP(r, h.Cfg.TrustProxy), "err", err)
+				WriteError(w, r, code, msg, h.Cfg.DefaultFormat)
+				return
+			}
+		} else {
+			principal = p
+		}
+	}
+
+	fn(w, r, principal, newParams(r))
+}
+
+// principalFromSession resolves the Web UI session cookie into a Principal.
+// Used for /rest endpoints the first-party UI calls directly (stream, coverArt,
+// lyrics, scrobble) so it never needs the user's Subsonic password.
+func (h *Handler) principalFromSession(r *http.Request) (*auth.Principal, bool) {
+	cookie, err := r.Cookie(sessionCookie)
+	if err != nil {
+		return nil, false
+	}
+	claims, err := auth.ParseJWT(h.Cfg.SecretKey, cookie.Value)
+	if err != nil {
+		return nil, false
+	}
+	user, err := h.DB.FindUserByID(r.Context(), claims.Sub)
+	if err != nil || !user.Enabled {
+		return nil, false
+	}
+	return &auth.Principal{User: user, Method: auth.MethodSession}, true
+}
+
+func (h *Handler) logMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
+		next.ServeHTTP(ww, r)
+		h.Log.Info("request",
+			"method", r.Method,
+			"path", r.URL.Path,
+			"status", ww.Status(),
+			"bytes", ww.BytesWritten(),
+			"duration_ms", time.Since(start).Milliseconds(),
+			"ip", clientIP(r, h.Cfg.TrustProxy),
+		)
+	})
+}
+
+// clientIP honours proxy headers only when explicitly trusted.
+func clientIP(r *http.Request, trustProxy bool) string {
+	if trustProxy {
+		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+			if i := strings.IndexByte(xff, ','); i > 0 {
+				return strings.TrimSpace(xff[:i])
+			}
+			return strings.TrimSpace(xff)
+		}
+		if ip := r.Header.Get("X-Real-IP"); ip != "" {
+			return strings.TrimSpace(ip)
+		}
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
