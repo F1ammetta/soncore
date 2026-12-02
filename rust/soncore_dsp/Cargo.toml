@@ -3,7 +3,7 @@ name = "soncore_dsp"
 version = "0.1.0"
 edition = "2021"
 description = "Synchronous DSP kernels for Soncore (decoding, BPM, key, LUFS, spectral features)"
-license = "MIT"
+license = "AGPL-3.0-only"
 
 [lib]
 name = "soncore_dsp"
