@@ -1,0 +1,48 @@
+# Soncore, for Docker/Podman homelabs.
+#
+#   cp deploy/docker.env.example .env
+#   $EDITOR .env            # music path and the first-start admin password
+#   docker compose up -d --build
+#
+# The image builds from source (Go + Rust + ONNX Runtime), so the first build
+# takes a while. It carries its own libc, so it runs on older Docker hosts too.
+# /music is mounted read-only; /data holds the SQLite database, cover cache and
+# secret key.
+
+name: soncore
+
+services:
+  soncore:
+    build:
+      context: .
+      args:
+        VERSION: ${SONCORE_VERSION:-dev}
+    image: soncore:${SONCORE_VERSION:-dev}
+    container_name: soncore
+    restart: unless-stopped
+    ports:
+      - "${SONCORE_PORT:-4533}:4533"
+    environment:
+      SONCORE_BIND_ADDR: 0.0.0.0:4533
+      SONCORE_MUSIC_DIR: /music
+      SONCORE_DATA_DIR: /data
+      SONCORE_ADMIN_USER: ${SONCORE_ADMIN_USER:-admin}
+      # Only used when the admin account does not exist yet.
+      SONCORE_ADMIN_PASSWORD: ${SONCORE_ADMIN_PASSWORD:?set SONCORE_ADMIN_PASSWORD in .env}
+      # SONCORE_TRUST_PROXY: "true"          # behind NGINX/Traefik
+      # `make models` writes these under ./data/models, which is the /data
+      # volume below. Uncomment once the weights are present.
+      # SONCORE_EMBED_MODEL: /data/models/clap-audio.onnx
+      # SONCORE_EMBED_TEXT_MODEL: /data/models/clap-text.onnx
+      # SONCORE_EMBED_TOKENIZER: /data/models/clap-tokenizer.json
+    volumes:
+      - ${SONCORE_MUSIC_PATH:-/srv/music}:/music:ro
+      - ${SONCORE_DATA_PATH:-./data}:/data
+      # Optional: keep CLAP weights outside the data volume instead.
+      # - ${SONCORE_MODEL_PATH:-./models}:/models:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:4533/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s

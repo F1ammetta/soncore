@@ -76,7 +76,7 @@ Svelte/TS     ~2,600 lines   web UI, compiled to ~44 kB gzipped and embedded
 | **M1** | Go control plane: config, schema, auth, scanner, streaming, OpenSubsonic | ✅ complete, verified on the real library |
 | **M2** | Rust DSP via cgo (BPM, key, LUFS, timbre) + lyrics waterfall | ✅ complete, verified |
 | **M3** | `sqlite-vec`, acoustic vectors, CLAP embeddings, similarity endpoints | ✅ complete; MERT deferred |
-| **M4** | Mix engine, session API, embedded Svelte UI, playlists, recommendations | ✅ MVP complete; polish + acoustic map pending |
+| **M4** | Mix engine, session API, embedded Svelte UI, playlists, recommendations | ✅ Complete: acoustic map shipped; polish ongoing |
 
 **Live instance:** `https://test.soncore.net` (behind Cloudflare), Soncore bound
 to `127.0.0.1:4534`, data in `/var/lib/soncore`, library `/srv/music`, running
@@ -1061,19 +1061,19 @@ ONNX (superseded by 032) · 027 romanised/CJK search (backlog).
 
 **Immediate queue (agreed, not built):**
 
-1. **Password-change endpoint** — currently a DB update.
-2. **Acoustic map (`/explore`)** — 2D projection (PCA/UMAP) precomputed
-   server-side; with 22 hand-crafted dims it is not meaningful, so it waits for
-   embeddings to be the base.
+1. **Password-change endpoint** — admins can reset any password; users cannot
+   change their own yet.
+2. **`smart_mixes` refresh loop** — saved prompt mixes are regenerated through
+   the hybrid retriever; the scheduled refresh is the remaining piece.
 3. **Browser automation** — Playwright/Cypress for the UI; today only the API is
    contract-tested.
 4. **ffmpeg PCM fallback (B-2)** — Symphonia cannot decode Opus, so one file in
    the reference library is an `unsupported:` skip row and can never enter a
    mix.
 
-**Just landed (ADR-042/043/044):** a separate text ONNX session, bounded
-candidate pools with 2-opt ordering, taste-weighted clusters, genre anchors,
-semantic presets behind a measured floor, and tag-pair cluster naming.
+**Recently landed:** the acoustic map (`/explore`), the lyrics waterfall and
+Now Playing rebuild, client-safe ids, custom playlist covers, and the optional
+container packaging (`Dockerfile`, `compose.yml`).
 
 **Backlog (documented in `docs/BACKLOG.md`):**
 

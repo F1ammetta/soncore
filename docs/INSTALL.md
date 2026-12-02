@@ -6,6 +6,10 @@ recommended; the process itself should stay on loopback.
 ## Requirements
 
 - Linux (amd64 or arm64), Go 1.26+ to build
+- Binaries built from this tree target glibc 2.39+ (Ubuntu 24.04+, Debian
+  13+). They link glibc and libstdc++ dynamically, while ONNX Runtime is
+  static. If a downloaded binary asks for a newer glibc, build from source or
+  use the container.
 - `gcc`/`cgo` (the Rust compute plane is linked through cgo)
 - `ffmpeg` and `ffprobe` at runtime
 - Rust stable only when building the compute plane
@@ -72,6 +76,45 @@ SONCORE_EMBED_TOKENIZER=$PWD/data/models/clap-tokenizer.json
 `Xenova/clap-htsat-unfused` (LAION CLAP). Without them analysis and acoustic
 similarity still work; semantic search and prompt mixes degrade gracefully.
 
+## Docker / Podman
+
+The repository ships a `Dockerfile` and a `compose.yml` for homelabs that run
+everything in containers. systemd + the tarball remains the primary path; the
+container builds the same `make build-embed` binary on Ubuntu 24.04 and carries
+its own libc, so it runs on hosts older than the release binaries' 2.39
+baseline.
+
+```bash
+cp deploy/docker.env.example .env
+$EDITOR .env                      # SONCORE_MUSIC_PATH, SONCORE_ADMIN_PASSWORD
+docker compose up -d --build
+```
+
+`compose.yml` mounts the library at `/music` read-only and the database at
+`/data`, publishes the port on `4533`, and runs the process as an unprivileged
+user. The first build compiles Go, Rust and ONNX Runtime, so give it a few
+minutes; later builds reuse the layers. `make models` writes the CLAP weights
+to `./data/models`, which is inside the `/data` volume, so uncommenting these
+variables is enough:
+
+```yaml
+    environment:
+      SONCORE_EMBED_MODEL: /data/models/clap-audio.onnx
+      SONCORE_EMBED_TEXT_MODEL: /data/models/clap-text.onnx
+      SONCORE_EMBED_TOKENIZER: /data/models/clap-tokenizer.json
+```
+
+To keep the weights outside the data volume, mount a read-only
+`${SONCORE_MODEL_PATH:-./models}:/models` instead and point the variables at
+`/models/...`.
+
+The container sets `SONCORE_BIND_ADDR=0.0.0.0:4533`. Set
+`SONCORE_TRUST_PROXY=true` when it sits behind NGINX or Traefik.
+
+If a tarball fails with `version 'GLIBC_2.39' not found` (or a newer version),
+the host is older than that binary's baseline: use the container, or run
+`make build-embed` on the host so the binary is built against its own glibc.
+
 ## systemd + NGINX
 
 ```bash
@@ -101,5 +144,6 @@ internal/lyrics/             waterfall + LRC parsing
 internal/scanner/            walker, tags, ffprobe, worker pipeline
 rust/soncore_dsp/            synchronous DSP/ML compute crate
 deploy/                      systemd unit, env example, NGINX config
+Dockerfile, compose.yml      container build (same binary, Ubuntu 24.04 base)
 docs/                        architecture, decisions, development log
 ```

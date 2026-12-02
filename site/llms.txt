@@ -18,8 +18,9 @@ FLAC, MP3, AAC/M4A, Ogg Vorbis, WAV, AIFF, WavPack and APE.
 ## Key facts
 
 - License: AGPL-3.0. Source: https://github.com/F1ammetta/soncore
-- Runtime: one binary, one SQLite file (with sqlite-vec). No containers,
-  message queue, external database or Node at runtime.
+- Runtime: one binary, one SQLite file (with sqlite-vec). No containers are
+  required; there is no message queue, external database or Node at runtime.
+  A Dockerfile and compose.yml are included for container-only hosts.
 - API: OpenSubsonic 1.16.1, JSON and XML, including the formPost extension.
 - Analysis: BPM, Camelot key, LUFS loudness, energy, brightness and vocal
   presence per track, plus a 512-dimensional CLAP audio embedding.

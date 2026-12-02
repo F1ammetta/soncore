@@ -1,8 +1,8 @@
 // Command soncore is a self-hosted OpenSubsonic music server.
 //
-// Milestone 1 wires the control plane: config, SQLite schema, auth, the
-// library scanner, and the OpenSubsonic endpoints Symfonium needs to connect,
-// browse, and stream. The Rust DSP/ML crate lands in Milestone 2.
+// The Go control plane owns config, SQLite, auth, the library scanner, the
+// OpenSubsonic and /api surfaces, and the embedded web app. The Rust DSP/ML
+// compute plane is linked through cgo with the soncore_dsp build tag.
 package main
 
 import (

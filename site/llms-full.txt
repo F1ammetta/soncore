@@ -19,6 +19,7 @@ embedded web app for desktop and phone.
 
 - License: AGPL-3.0
 - Runtime: one binary, one SQLite database (with sqlite-vec); no containers
+  required (a Dockerfile and compose.yml are included)
 - Clients: Symfonium (reference), Feishin, Amperfy, Supersonic, any Subsonic or
   OpenSubsonic client, plus the built-in web app
 - Platforms: Linux amd64 and arm64
@@ -125,9 +126,6 @@ Download a prebuilt Linux binary (amd64 or arm64), or build with Go 1.26+ (Rust
 only for the compute plane), install it, and point a systemd unit at your music
 folder. The server never runs Node.
 
-Requirements: Linux amd64/arm64, `ffmpeg` and `ffprobe`. About 500 MB RSS with
-embeddings.
-
 ```sh
 # prebuilt binary (amd64/arm64) from the releases page
 curl -LO https://github.com/F1ammetta/soncore/releases/latest/download/SHA256SUMS.txt
@@ -143,6 +141,19 @@ make models
 sudo install -m755 bin/soncore /usr/local/bin/
 sudo systemctl enable --now soncore
 ```
+
+Or run the container. It builds the same binary in a self-contained image, so
+it also runs on hosts older than the release glibc baseline:
+
+```sh
+cp deploy/docker.env.example .env
+docker compose up -d --build
+```
+
+Requirements: Linux amd64/arm64, `ffmpeg` and `ffprobe`. About 500 MB RSS with
+embeddings. Release binaries target glibc 2.39+ (Ubuntu 24.04+, Debian 13+);
+if a downloaded binary asks for a newer glibc, the container or a source build
+covers that host.
 
 ## FAQ
 
@@ -176,10 +187,12 @@ first-class client.
 ### Do I need a GPU, cloud account or external database?
 No. Analysis is CPU-only and bounded — about 1.2 seconds per track on an Intel
 N150 — and everything is stored in a single SQLite file with sqlite-vec. There
-is no external database, message queue, container or account.
+is no external database, message queue or account; a container is optional.
 
 ### What are the requirements?
-Linux on amd64 or arm64, with `ffmpeg` and `ffprobe` installed. Building from
+Linux on amd64 or arm64, with `ffmpeg` and `ffprobe` installed. Release binaries
+target glibc 2.39+ (Ubuntu 24.04+, Debian 13+); if a downloaded binary asks for
+a newer glibc, the container or a source build covers that host. Building from
 source needs Go 1.26+ and, for the compute plane, Rust stable. The optional CLAP
 models add semantic search and prompt mixes; without them analysis and acoustic
 similarity still work.

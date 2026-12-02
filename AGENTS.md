@@ -14,16 +14,18 @@ compute plane is a staticlib linked via cgo that performs synchronous DSP/ML
 kernels. Target hardware is a low-power Intel N150; streaming must never
 stutter because of a scan or analysis.
 
-**Current state: M4 MVP complete.** M1–M4 are implemented: OpenSubsonic control
-plane, Rust DSP + CLAP embeddings, lyrics waterfall, similarity endpoints, the
-mix engine, the `/api/*` session surface, and an embedded Svelte UI (`web/`).
-Remaining work is the acoustic map, `smart_mixes` refresh, and polish — see
-`docs/DEVELOPMENT.md`.
+**Current state: v0.1.4.** The OpenSubsonic control plane, Rust DSP + CLAP
+embeddings, lyrics waterfall, similarity endpoints, mix engine, `/api/*`
+session surface, acoustic map (`/explore`) and the embedded Svelte UI (`web/`)
+are implemented and running against a 1,931-track reference library. Remaining
+work is the `smart_mixes` refresh loop plus the polish and backlog items in
+`docs/DEVELOPMENT.md` and `docs/BACKLOG.md`.
 
 ## Golden rules
 
 1. **One binary.** Do not add sidecars, daemons, message queues, or external
-   services. SQLite is the database.
+   services. SQLite is the database. A container is packaging around that
+   binary (`Dockerfile`, `compose.yml`), not a second service.
 2. **Go owns concurrency.** Rust functions are synchronous, blocking, and
    spawn no threads. Never introduce `tokio` or an async runtime in Rust.
 3. **Every Rust allocation crossing the FFI boundary has an explicit free.**
@@ -62,6 +64,7 @@ gofmt -w cmd internal
 # Full binary with the compute plane linked
 make build-dsp             # cargo build --release + go build -tags soncore_dsp
 make build-embed           # + CLAP embeddings (downloads ONNX Runtime once)
+make docker-build          # container image (Ubuntu 24.04 base)
 make test-dsp              # go test -tags soncore_dsp ./...
 
 # Rust
@@ -101,8 +104,9 @@ rust/soncore_dsp/src/embed.rs  CLAP mel + ONNX inference (feature "embed")
 rust/soncore_dsp/tests/      real-model embedding check (env-gated)
 rust/soncore_dsp/include/    generated C header (cbindgen)
 deploy/                      systemd unit, env example, NGINX config
+Dockerfile, compose.yml      optional container build (Ubuntu 24.04 base)
 docs/                        architecture, ADRs, development log, Web UI design
-web/                         Svelte UI source (M4, not created yet)
+web/                         Svelte UI source (built into internal/webui/dist)
 ```
 
 ## Go conventions
@@ -153,7 +157,7 @@ import "C"
 If the linker complains, try adding `-lunwind` or `-lgcc_s` before changing
 anything else.
 
-## Web API conventions (M4)
+## Web API conventions
 
 The first-party UI uses `/api/*` with a session cookie, not Subsonic auth.
 
@@ -269,15 +273,17 @@ Update the right document when behaviour changes:
 | Architectural choice or trade-off | `docs/DECISIONS.md` (new ADR) |
 | Runtime design, data flow, invariants | `docs/ARCHITECTURE.md` |
 | Deferred ideas, designs, known gaps | `docs/BACKLOG.md` |
-| Web UI design (M4) | `docs/WEBUI.md` |
+| Web UI design | `docs/WEBUI.md` |
 | Contributor/agent rules | this file |
 
 Do not silently change an ADR; add a new one that supersedes it.
 
 ## Current work queue
 
-M4 MVP is done. Next: the acoustic map projection (`/explore`) and the
-`smart_mixes` refresh loop, then polish from docs/WEBUI.md.
+v0.1.4 is released. Next: the `smart_mixes` refresh loop, then the polish list
+in `docs/DEVELOPMENT.md`. The Docker path (`Dockerfile`, `compose.yml`) is
+maintained alongside systemd; it builds the same binary on an Ubuntu 24.04 base
+and carries its own libc, so older hosts can run it.
 
 Smaller follow-ups that are *not* blocking:
 
@@ -291,8 +297,8 @@ Smaller follow-ups that are *not* blocking:
 
 ## Known gotchas
 
-* There is **no git repository** here; changes are uncommitted files. Be
-  careful with destructive operations.
+* The repository is the source of truth. Do not rewrite published tags or
+  history; releases are cut from `main` by `scripts/release.sh`.
 * `ebur128` wants interleaved frames and ≤2 channels for our use; loudness is
   measured at the original sample rate.
 * Symphonia's decode loop must treat `IoError(UnexpectedEof)` as end-of-stream
@@ -327,7 +333,6 @@ Smaller follow-ups that are *not* blocking:
 * The staleness trigger deletes `track_audio_features` when `file_mtime`
   changes. Do not "fix" a missing feature row by writing it without checking
   mtime, and do not drop the trigger without replacing the invariant.
-* **Just landed: the similarity layer.**
 * **vec0 has no UPSERT and no foreign keys.** Vector writes are DELETE+INSERT
   in one transaction; deletion is enforced by triggers.
 * **The vector width lives in three places:** `db.VectorDim`,

@@ -92,7 +92,7 @@
               "Built-in web app with mobile layout",
               "Multiple users with separate history and recommendations",
               "Last.fm scrobbling",
-              "One binary, SQLite, no containers, no telemetry"
+              "One binary, SQLite, no containers required, no telemetry"
             ],
             "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
           },
@@ -137,7 +137,7 @@
                 "name": "Do I need a GPU, cloud account or external database?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "No. Analysis is CPU-only and bounded — about 1.2 seconds per track on an Intel N150 — and everything is stored in a single SQLite file with sqlite-vec. There is no external database, message queue, container or account."
+                  "text": "No. Analysis is CPU-only and bounded — about 1.2 seconds per track on an Intel N150 — and everything is stored in a single SQLite file with sqlite-vec. There is no external database, message queue or account; a container is optional."
                 }
               },
               {
@@ -145,7 +145,7 @@
                 "name": "What are the requirements?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Linux on amd64 or arm64, with ffmpeg and ffprobe installed. Building from source needs Go 1.26+ and, for the compute plane, Rust stable. The optional CLAP models add semantic search and prompt mixes; without them analysis and acoustic similarity still work."
+                  "text": "Linux on amd64 or arm64, with ffmpeg and ffprobe installed. Release binaries target glibc 2.39+ (Ubuntu 24.04+, Debian 13+); if a downloaded binary asks for a newer glibc, the container or a source build covers that host. Building from source needs Go 1.26+ and, for the compute plane, Rust stable. The optional CLAP models add semantic search and prompt mixes; without them analysis and acoustic similarity still work."
                 }
               },
               {
@@ -272,7 +272,7 @@
                 </div>
               </div>
             </div>
-            <div class="hero-badge">1 binary · 1 SQLite file · 0 containers</div>
+            <div class="hero-badge">1 binary · 1 SQLite file · no sidecars</div>
           </div>
         </div>
       </section>
@@ -508,7 +508,9 @@
             <p>
               Download a prebuilt Linux binary, or build with Go 1.26+ (Rust only
               for the compute plane), install it, and point a systemd unit at
-              your music folder. The server never runs Node.
+              your music folder. The server never runs Node. A Dockerfile and
+              <code>compose.yml</code> build the same binary in a self-contained
+              container for Docker-only hosts.
             </p>
             <p class="meta">
               Linux · amd64/arm64 · <code>ffmpeg</code>/<code>ffprobe</code> ·
@@ -586,17 +588,20 @@ sudo systemctl enable --now soncore</code></pre>
               No. Analysis is CPU-only and bounded — about 1.2 seconds per track
               on an Intel N150 — and everything is stored in a single SQLite file
               with <code>sqlite-vec</code>. There is no external database,
-              message queue, container or account.
+              message queue or account; a container is optional.
             </p>
           </details>
           <details>
             <summary>What are the requirements?</summary>
             <p>
               Linux on amd64 or arm64, with <code>ffmpeg</code> and
-              <code>ffprobe</code> installed. Building from source needs Go 1.26+
-              and, for the compute plane, Rust stable. The optional CLAP models
-              add semantic search and prompt mixes; without them analysis and
-              acoustic similarity still work.
+              <code>ffprobe</code> installed. Release binaries target glibc
+              2.39+ (Ubuntu 24.04+, Debian 13+); if a downloaded binary asks for
+              a newer glibc, the container or a source build covers that host.
+              Building from source needs Go 1.26+ and, for the compute plane,
+              Rust stable. The optional CLAP models add semantic search and
+              prompt mixes; without them analysis and acoustic similarity still
+              work.
             </p>
           </details>
           <details>

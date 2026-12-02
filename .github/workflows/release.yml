@@ -15,7 +15,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: ubuntu-latest
+          # Pin the image: ubuntu-latest is 26.04, whose glibc (2.43)
+          # would make the amd64 binary un-runnable on current stable
+          # distributions. 24.04 keeps both arches at glibc 2.39.
+          - runner: ubuntu-24.04
             arch: amd64
           - runner: ubuntu-24.04-arm
             arch: arm64
@@ -42,6 +45,16 @@ jobs:
 
       - name: Build (DSP + embeddings)
         run: make build-embed VERSION="${{ steps.version.outputs.value }}"
+
+      - name: Check glibc baseline
+        run: |
+          set -euo pipefail
+          max=$(objdump -T bin/soncore | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1)
+          echo "highest glibc symbol: $max"
+          if [ "$(printf '%s\n' "$max" GLIBC_2.39 | sort -V | tail -1)" != "GLIBC_2.39" ]; then
+            echo "::error::binary requires $max, newer than the documented GLIBC_2.39 baseline"
+            exit 1
+          fi
 
       - name: Package
         run: |

@@ -1,0 +1,14 @@
+# Build context hygiene for the container image.
+.git
+.github
+bin
+data
+dist
+site
+docs/assets
+web/node_modules
+web/dist
+rust/soncore_dsp/target
+*.db
+*.db-wal
+*.db-shm
