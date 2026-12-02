@@ -1,0 +1,73 @@
+@import "tailwindcss";
+
+@theme {
+  --color-surface-0: #0d1117;
+  --color-surface-1: #131720;
+  --color-surface-2: #161b22;
+  --color-line: #21262d;
+  --color-ink: #c9d1d9;
+  --color-ink-dim: #8b949e;
+  --color-ink-faint: #6e7681;
+  --color-accent: #2dd4bf;
+  --color-accent-dim: #14b8a6;
+
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+}
+
+:root {
+  /* Runtime values, overwritten by ambient cover-art extraction. */
+  --ambient-primary: #134e4a;
+  --ambient-muted: #1f2937;
+  color-scheme: dark;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-surface-0);
+  overscroll-behavior: none;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--color-accent) 35%, transparent);
+}
+
+/* Thin scrollbars that do not shout. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line) transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--color-line);
+  border-radius: 4px;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Ambient glow used behind the now-playing cover and the dock. */
+.ambient-glow {
+  background:
+    radial-gradient(60% 60% at 20% 10%, color-mix(in srgb, var(--ambient-primary) 55%, transparent), transparent 70%),
+    radial-gradient(50% 50% at 85% 80%, color-mix(in srgb, var(--ambient-muted) 45%, transparent), transparent 70%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+input[type="range"] {
+  accent-color: var(--color-accent);
+}
