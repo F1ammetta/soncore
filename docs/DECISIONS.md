@@ -1553,3 +1553,40 @@ source. The release workflow no longer drifts when
 and is not the default. No registry image is published yet, so
 `docker compose up --build` compiles locally; adding one is a packaging
 decision for later, not an architectural change.
+
+## ADR-055 — The acoustic map is a robust, labelled PCA view, not a metric map
+
+**Status:** accepted.
+
+**Context.** The first map divided each principal component by its largest
+absolute value. One outlier track could squeeze the dense core into a sliver of
+the canvas. Two thousand semi-transparent circles also overplotted into a
+speckled blob, genre strings were hashed to unrelated hues, the selected panel
+covered the map, and hover/neighbour behaviour used the embedding space even
+when the map showed acoustic features. PCA-2 remains a lossy linear shadow of
+an anisotropic 512-d embedding; it cannot promise that screen distance equals
+sonic distance.
+
+**Decision.** Keep PCA-2 as the deterministic, fast projection, but make the
+view honest and legible:
+
+* scale each axis to the 2nd–98th percentile and clamp outliers to the border;
+* report PC1/PC2 explained variance and label each axis with its strongest
+  analysed-feature correlation;
+* cluster the full vectors with deterministic k-means and label regions by
+  their dominant genre (disambiguated with a second genre or artist);
+* render alpha-accumulated points with cluster hulls at low zoom, individual
+  points and track labels at high zoom;
+* request neighbours for the map's own vector space and draw seed→neighbour
+  lines;
+* use a side column on desktop and a compact card on phones, never an overlay;
+* provide fit/focus, a full list fallback, keyboard pan/zoom/select, and a
+  filter.
+
+**Consequences.** The map no longer implies more precision than it has: the
+variance figure and axis correlations are visible, and the copy says distance
+is approximate. Cluster labels describe the dominant genre in a region, not
+every track in it. Coordinates still move when the library changes, and PCA-2
+still folds some local neighbourhoods together; seeded UMAP with persisted
+`map_x`/`map_y` is the next step (BACKLOG B-10), not a reason to hide the
+current map's limits.

@@ -107,3 +107,45 @@ func vecWith(dim int, value float32) []float32 {
 	v[dim] = value
 	return v
 }
+
+// The map's neighbour endpoint must use the space the map is showing, not the
+// OpenSubsonic default (which prefers embeddings whenever they exist).
+func TestExploreNeighboursUseRequestedSpace(t *testing.T) {
+	e := newTestEnv(t)
+	cookie := e.login(t)
+	ctx := context.Background()
+
+	for _, s := range []struct {
+		id  string
+		vec []float32
+	}{
+		{"n1", vecWith(0, 1)},
+		{"n2", vecWith(1, 1)},
+		{"n3", vecWith(2, 1)},
+	} {
+		if err := e.db.UpsertTrack(ctx, db.Track{
+			ID: s.id, Title: s.id, SortTitle: s.id, FilePath: s.id + ".flac",
+			Format: "flac", DurationMS: 60000, FileSize: 1000, Bitrate: 320,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.db.UpsertTrackVector(ctx, s.id, s.vec); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	code, raw := e.apiDo(t, http.MethodGet, "/api/explore/neighbours?id=n1&space=acoustic&count=2", cookie, nil)
+	if code != http.StatusOK {
+		t.Fatalf("neighbours: %d %s", code, raw)
+	}
+	out := decodeMap(t, raw)
+	ids, _ := out["ids"].([]any)
+	if len(ids) != 2 {
+		t.Fatalf("ids = %v (%s)", ids, raw)
+	}
+	for _, id := range ids {
+		if id == "n1" {
+			t.Errorf("seed leaked into neighbours: %v", ids)
+		}
+	}
+}

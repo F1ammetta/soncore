@@ -307,3 +307,33 @@ from both listeners' histories.
 **Open questions.** Default policy; whether a skip by one member vetoes a track
 for both; how to split scrobbles when two people listen together; whether a
 member leaving should freeze or delete the playlist.
+
+---
+
+## B-10. Seeded UMAP and a stable acoustic-map projection
+
+**Goal.** Keep the map's spatial memory across scans and separate local
+neighbourhoods better than PCA-2 can.
+
+**Why.** The shipped map is a deterministic PCA-2 view. It is honest (PC1/PC2
+explained variance is displayed) and fast, but CLAP vectors are anisotropic and
+the top two components are a global, linear shadow: clusters that are obvious
+in cosine space can overlap. Adding or removing tracks also shifts the mean and
+the components, so every coordinate moves after a scan.
+
+**Plan.**
+
+* Run seeded UMAP server-side over the same vectors, with PCA-2 as the fast
+  fallback when UMAP fails or the library is tiny.
+* Persist `map_x`/`map_y` and a `projection_version` (migration), rebuild only
+  on demand or when the vector set/model changes; the API serves stored
+  coordinates instead of recomputing on every TTL expiry.
+* Keep the current rendering contract: robust scaling, clusters, explained
+  variance, axis correlations, same-space neighbours, list fallback.
+* Add a deterministic small-library test and a visual smoke test against the
+  1,931-track reference library.
+
+**Open questions.** Whether UMAP's kNN graph uses the same space as the map
+(acoustic vs embedding), how to animate a rebuild without destroying spatial
+memory, and whether the projection should be shared across users (it is
+library-wide, not per-user).

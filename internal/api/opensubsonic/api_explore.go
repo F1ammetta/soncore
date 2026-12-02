@@ -1,32 +1,42 @@
 package opensubsonic
 
 import (
+	"errors"
 	"net/http"
+	"strconv"
 	"time"
 
+	"soncore/internal/db"
 	"soncore/internal/explore"
 )
 
 // The acoustic map is expensive to compute (two power iterations over every
-// vector), so the result is cached per space. The TTL is short enough that a
-// scan shows up on the map within a coffee break, and `?refresh=1` forces it.
+// vector, plus a k-means pass), so the result is cached per space. The TTL is
+// short enough that a scan shows up on the map within a coffee break, and
+// `?refresh=1` forces it.
 const exploreTTL = 15 * time.Minute
 
 type exploreEntry struct {
-	space   string
-	points  []explore.Point
-	total   int
-	plotted int
-	expires time.Time
+	space     string
+	points    []explore.Point
+	total     int
+	plotted   int
+	explained explore.Explained
+	axes      explore.Axes
+	clusters  []explore.Cluster
+	expires   time.Time
 }
 
 type explorePayload struct {
-	Space       string          `json:"space"`
-	Points      []explore.Point `json:"points"`
-	Total       int             `json:"total"`
-	Plotted     int             `json:"plotted"`
-	GeneratedAt int64           `json:"generatedAt"`
-	Cached      bool            `json:"cached"`
+	Space       string            `json:"space"`
+	Points      []explore.Point   `json:"points"`
+	Total       int               `json:"total"`
+	Plotted     int               `json:"plotted"`
+	GeneratedAt int64             `json:"generatedAt"`
+	Cached      bool              `json:"cached"`
+	Explained   explore.Explained `json:"explained"`
+	Axes        explore.Axes      `json:"axes"`
+	Clusters    []explore.Cluster `json:"clusters"`
 }
 
 // apiExplore returns the two-dimensional projection of the library.
@@ -102,25 +112,103 @@ func (h *Handler) apiExplore(w http.ResponseWriter, r *http.Request) {
 		if f, ok := features[t.ID]; ok {
 			in.Key = f.MusicalKey
 			in.Energy = f.Energy
+			in.BPM = f.BPM
+			in.Brightness = f.Brightness
+			in.Acousticness = f.Acousticness
+			in.VocalPresence = f.VocalPresence
+			in.Loudness = f.LUFSIntegrated
 		}
 		inputs = append(inputs, in)
 	}
 
 	start := time.Now()
-	points := explore.Project(inputs)
-	h.Log.Info("explore projection", "space", space, "points", len(points),
-		"candidates", len(inputs), "took", time.Since(start).Round(time.Millisecond))
+	result := explore.Project(inputs)
+	h.Log.Info("explore projection", "space", space, "points", len(result.Points),
+		"candidates", len(inputs), "clusters", len(result.Clusters),
+		"pc1", result.Explained.X, "pc2", result.Explained.Y,
+		"took", time.Since(start).Round(time.Millisecond))
 
 	payload := explorePayload{
 		Space:       space,
-		Points:      points,
+		Points:      result.Points,
 		Total:       len(tracks),
-		Plotted:     len(points),
+		Plotted:     len(result.Points),
 		GeneratedAt: time.Now().Unix(),
 		Cached:      false,
+		Explained:   result.Explained,
+		Axes:        result.Axes,
+		Clusters:    result.Clusters,
 	}
 	h.exploreStore(key, payload)
 	writeJSON(w, http.StatusOK, payload)
+}
+
+// apiExploreNeighbours returns the nearest tracks in the same vector space as
+// the map. The OpenSubsonic endpoint prefers embeddings whenever a track has
+// one, which would paint CLAP neighbours onto an acoustic map; this one takes
+// the space explicitly.
+func (h *Handler) apiExploreNeighbours(w http.ResponseWriter, r *http.Request) {
+	id := r.URL.Query().Get("id")
+	if id == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "id is required"})
+		return
+	}
+	space := spaceEmbedding
+	if r.URL.Query().Get("space") == "acoustic" {
+		space = spaceAcoustic
+	}
+	count := 24
+	if raw := r.URL.Query().Get("count"); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil {
+			count = n
+		}
+	}
+	if count < 1 {
+		count = 1
+	}
+	if count > maxSonicCount {
+		count = maxSonicCount
+	}
+
+	ctx := r.Context()
+	var (
+		seed db.VectorBlob
+		hits []db.VectorHit
+		err  error
+	)
+	if space == spaceEmbedding {
+		seed, err = h.DB.TrackEmbedding(ctx, id)
+		if err == nil {
+			hits, err = h.DB.SimilarTracksByEmbedding(ctx, seed, count+1)
+		}
+	} else {
+		seed, err = h.DB.TrackVector(ctx, id)
+		if err == nil {
+			hits, err = h.DB.SimilarTracks(ctx, seed, count+1)
+		}
+	}
+	if errors.Is(err, db.ErrNotFound) {
+		writeJSON(w, http.StatusOK, map[string]any{"ids": []string{}})
+		return
+	}
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+
+	ids := make([]string, 0, len(hits))
+	seen := map[string]bool{id: true}
+	for _, hit := range hits {
+		if seen[hit.TrackID] {
+			continue
+		}
+		seen[hit.TrackID] = true
+		ids = append(ids, hit.TrackID)
+		if len(ids) == count {
+			break
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ids": ids})
 }
 
 func (h *Handler) exploreLookup(key string) (explorePayload, bool) {
@@ -137,6 +225,9 @@ func (h *Handler) exploreLookup(key string) (explorePayload, bool) {
 		Plotted:     entry.plotted,
 		GeneratedAt: entry.expires.Add(-exploreTTL).Unix(),
 		Cached:      true,
+		Explained:   entry.explained,
+		Axes:        entry.axes,
+		Clusters:    entry.clusters,
 	}, true
 }
 
@@ -147,11 +238,14 @@ func (h *Handler) exploreStore(key string, payload explorePayload) {
 		h.exploreCache = make(map[string]exploreEntry)
 	}
 	h.exploreCache[key] = exploreEntry{
-		space:   payload.Space,
-		points:  payload.Points,
-		total:   payload.Total,
-		plotted: payload.Plotted,
-		expires: time.Now().Add(exploreTTL),
+		space:     payload.Space,
+		points:    payload.Points,
+		total:     payload.Total,
+		plotted:   payload.Plotted,
+		explained: payload.Explained,
+		axes:      payload.Axes,
+		clusters:  payload.Clusters,
+		expires:   time.Now().Add(exploreTTL),
 	}
 }
 
