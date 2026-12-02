@@ -67,6 +67,7 @@ func (h *Handler) getScanStatus(w http.ResponseWriter, r *http.Request, _ *auth.
 	}
 	env := NewEnvelope()
 	env.ScanStatus = scanStatusPayload(status)
+	env.ScanStatus.FolderCount = h.musicFolderCount(r.Context())
 	Write(w, r, env, h.Cfg.DefaultFormat)
 }
 
@@ -75,6 +76,16 @@ func (h *Handler) startScan(w http.ResponseWriter, r *http.Request, _ *auth.Prin
 		go h.Trigger()
 	}
 	h.getScanStatus(w, r, nil, params{})
+}
+
+// musicFolderCount is the number of library roots. Subsonic clients (Feishin
+// validates it) expect the field on every scanStatus payload.
+func (h *Handler) musicFolderCount(ctx context.Context) int {
+	folders, err := h.DB.ListMusicFolders(ctx)
+	if err != nil || len(folders) == 0 {
+		return 1
+	}
+	return len(folders)
 }
 
 func scanStatusPayload(s *db.ScanStatus) *ScanStatus {
