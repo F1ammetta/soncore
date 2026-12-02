@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -58,6 +59,20 @@ type Authenticator struct {
 	Now func() time.Time
 }
 
+// requestValues merges the query string with an urlencoded body, because the
+// OpenSubsonic formPost extension lets clients POST credentials instead of
+// putting them in the URL. ParseForm is idempotent and errors are left for the
+// handler to report; a malformed body simply yields the query values.
+func requestValues(r *http.Request) url.Values {
+	if r.Form == nil {
+		_ = r.ParseForm()
+	}
+	if r.Form != nil {
+		return r.Form
+	}
+	return r.URL.Query()
+}
+
 func (a *Authenticator) now() time.Time {
 	if a.Now != nil {
 		return a.Now()
@@ -68,7 +83,7 @@ func (a *Authenticator) now() time.Time {
 // Authenticate resolves the caller from (in order): API key, HTTP Basic,
 // Subsonic token (`t`+`s`), then legacy `p=`.
 func (a *Authenticator) Authenticate(r *http.Request) (*Principal, error) {
-	q := r.URL.Query()
+	q := requestValues(r)
 
 	// 1. API keys: query param, X-ND-Authorization, or Authorization: Bearer.
 	if key := apiKeyFromRequest(r, q); key != "" {

@@ -124,11 +124,25 @@ func (h *Handler) albumInfo(w http.ResponseWriter, r *http.Request, q params, mo
 	Write(w, r, env, h.Cfg.DefaultFormat)
 }
 
-// getBookmarks answers with an empty list: Soncore does not persist playback
-// positions yet, and clients handle "no bookmarks" far better than code 70.
-func (h *Handler) getBookmarks(w http.ResponseWriter, r *http.Request, _ *auth.Principal, _ params) {
+// getBookmarks lists the caller's saved playback positions.
+func (h *Handler) getBookmarks(w http.ResponseWriter, r *http.Request, p *auth.Principal, _ params) {
+	saved, err := h.DB.ListBookmarks(r.Context(), p.User.ID)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
 	env := NewEnvelope()
-	env.Bookmarks = &Bookmarks{Items: []Bookmark{}}
+	out := &Bookmarks{Items: make([]Bookmark, 0, len(saved))}
+	for _, b := range saved {
+		out.Items = append(out.Items, Bookmark{
+			Entry:    toChild(b.Track),
+			Position: b.PositionMS,
+			Username: p.User.Username,
+			Comment:  b.Comment,
+			Created:  ISO(b.CreatedAt),
+		})
+	}
+	env.Bookmarks = out
 	Write(w, r, env, h.Cfg.DefaultFormat)
 }
 

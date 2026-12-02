@@ -43,7 +43,7 @@ func Fail(code int, message string) *Envelope {
 // Write serializes the envelope as JSON or XML depending on `f` (with the
 // configured default when absent). Subsonic always uses HTTP 200.
 func Write(w http.ResponseWriter, r *http.Request, env *Envelope, defaultFormat string) {
-	format := strings.ToLower(r.URL.Query().Get("f"))
+	format := strings.ToLower(requestValue(r, "f"))
 	if format == "" {
 		format = defaultFormat
 	}

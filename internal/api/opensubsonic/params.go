@@ -12,16 +12,20 @@ type params struct{ r *http.Request }
 
 func newParams(r *http.Request) params { return params{r: r} }
 
+// requestValue reads a parameter from the query string or, when the client
+// uses the formPost extension, from the urlencoded body.
+func requestValue(r *http.Request, key string) string {
+	if r.Form == nil {
+		_ = r.ParseForm()
+	}
+	if r.Form == nil {
+		return r.URL.Query().Get(key)
+	}
+	return r.Form.Get(key)
+}
+
 func (p params) raw(key string) string {
-	if v := p.r.URL.Query().Get(key); v != "" {
-		return v
-	}
-	if p.r.Method == http.MethodPost {
-		if err := p.r.ParseForm(); err == nil {
-			return p.r.PostForm.Get(key)
-		}
-	}
-	return ""
+	return requestValue(p.r, key)
 }
 
 func (p params) str(key, def string) string {
