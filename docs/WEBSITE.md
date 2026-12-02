@@ -1,5 +1,10 @@
 # Website content — soncore.net
 
+**Status:** live at <https://soncore.net>. The implementation is the static page
+in [`site/`](../site/): plain HTML/CSS, no JavaScript, no external requests, and
+part of this repository (AGPL-3.0). `deploy/nginx-soncore.net.conf` is the
+vhost; `site/README.md` has the deploy steps.
+
 This is the source of truth for the public landing page. Copy is written to be
 used as-is; anything in `[brackets]` is a decision or an asset still to make.
 
@@ -183,7 +188,7 @@ theme, 1440px wide, PNG, no browser chrome.
 
 ## 6. Open decisions
 
-1. **License** — decided: AGPL-3.0 (see `LICENSE`).
-2. **Domain** — `soncore.net` assumed for docs and the Last.fm callback.
-3. **Scope of the public demo** — read-only instance vs screenshots only.
-4. **Paid tier?** Not planned; state it explicitly if so.
+1. **Scope of the public demo** — read-only instance vs screenshots only.
+2. **Paid tier?** Not planned; state it explicitly if so.
+3. **Screenshots** — the hero uses a CSS mock today; real captures can replace
+   it without changing the layout.

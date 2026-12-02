@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#131720"/><stop offset="1" stop-color="#0d1117"/>
+    </linearGradient>
+    <linearGradient id="wave" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5eead4"/><stop offset="1" stop-color="#14b8a6"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <g transform="translate(90,150) scale(0.32)">
+    <rect width="1024" height="1024" rx="224" fill="#0d1117"/>
+    <circle cx="512" cy="512" r="316" fill="none" stroke="#2dd4bf" stroke-width="24" opacity="0.22"/>
+    <g fill="url(#wave)">
+      <rect x="316" y="396" width="72" height="232" rx="36"/>
+      <rect x="476" y="292" width="72" height="440" rx="36"/>
+      <rect x="636" y="424" width="72" height="176" rx="36"/>
+    </g>
+  </g>
+  <text x="470" y="300" font-family="DejaVu Sans, Liberation Sans, sans-serif" font-size="92" font-weight="700" fill="#e6edf3">Soncore</text>
+  <text x="472" y="368" font-family="DejaVu Sans, Liberation Sans, sans-serif" font-size="34" fill="#8b949e">A music server that actually listens.</text>
+  <text x="472" y="470" font-family="DejaVu Sans, Liberation Sans, sans-serif" font-size="26" fill="#2dd4bf">soncore.net</text>
+</svg>
