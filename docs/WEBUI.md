@@ -51,7 +51,9 @@ The UI is now a working client, not a demo. What exists today:
 * **Accessibility** — AA contrast, visible focus rings, `aria-current`,
   dialog semantics with focus trap and Escape, live region for track changes,
   skip link, labelled controls.
-* **Mobile** — bottom navigation, full dock with seek, 44 px targets, safe-area
+* **Mobile** — bottom navigation (Home, Library, Search, Map, Playlists, More),
+  a More sheet for Smart Mixes, Now Playing, Telemetry, Settings and admin
+  Users/Connections, full dock with seek, 44 px targets, safe-area
   padding. The shell is exactly one viewport tall; the height comes from the
   live `window.innerHeight` (`--app-height`) because some tablet browsers ignore
   `dvh`, which used to collapse the shell and push the dock to the end of the

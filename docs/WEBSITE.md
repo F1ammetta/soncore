@@ -45,8 +45,8 @@ you do not have. Navidrome is mature and minimal; say so.
 
 ### 2.1 Nav
 
-`Soncore` (logo) · Features · Why self-host · How it works · Compare · Install ·
-FAQ · `GitHub`
+`Soncore` (logo) · Features · Screens · Why self-host · How it works · Compare ·
+Install · FAQ · `GitHub`
 
 ### 2.2 Hero
 
@@ -106,7 +106,14 @@ a refresh schedule you can see.
    acoustic map, lyrics and telemetry, with desktop and phone layouts, embedded
    in the binary.
 
-### 2.5 Why self-host
+### 2.5 Screens
+
+Three lazy-loaded, real captures sit between the feature grid and the
+"Why self-host" section: Now Playing, the acoustic map, and the smart mix
+editor. They are the proof that the browser client exists; the hero mock stays
+CSS so the first paint remains tiny.
+
+### 2.6 Why self-host
 
 Two cards:
 
@@ -123,7 +130,7 @@ Footnote: self-hosting means owning the files, the database and the
 recommendations. Soncore never asks for an account and never sends listening
 data anywhere.
 
-### 2.6 How it works
+### 2.7 How it works
 
 > Two planes, one process.
 
@@ -136,7 +143,7 @@ Bullets:
 - Analysis is incremental: unchanged files are never re-analysed.
 - Degrades gracefully: embeddings → acoustic features → tags.
 
-### 2.7 Compare
+### 2.8 Compare
 
 | | Soncore | Navidrome | Streaming |
 |---|---|---|---|
@@ -155,40 +162,30 @@ Footnote: *Comparison is about shape, not quality. Navidrome is excellent at
 being a Subsonic server; Soncore adds the discovery layer. A streaming service
 is the right choice for a catalogue you do not own.*
 
-### 2.8 Install
+### 2.9 Install
 
 > One binary, one folder.
 
 ```sh
-# prebuilt binary (amd64/arm64) from the releases page
-curl -LO https://github.com/F1ammetta/soncore/releases/latest/download/SHA256SUMS.txt
-
-# or build: Go + Rust + ONNX Runtime
+# container image (amd64/arm64), with the compose file from the repo
 git clone https://github.com/F1ammetta/soncore
 cd soncore
-make build-embed
-
-# optional CLAP weights (Apache-2.0, ~156 MB, pinned)
-make models
-
-sudo install -m755 bin/soncore /usr/local/bin/
-sudo systemctl enable --now soncore
-```
-
-Or pull the multi-arch image (self-contained, for older-glibc hosts):
-
-```sh
-docker pull ghcr.io/f1ammetta/soncore:latest
-
 cp deploy/docker.env.example .env
+# set SONCORE_MUSIC_PATH and SONCORE_ADMIN_PASSWORD in .env
 docker compose pull && docker compose up -d
+
+# binary + systemd: docs/INSTALL.md
 ```
+
+The binary/systemd path (build with `make build-embed`, install the unit, set
+`SONCORE_MUSIC_DIR`) is in
+[docs/INSTALL.md](https://github.com/F1ammetta/soncore/blob/main/docs/INSTALL.md).
 
 Requirements: Linux amd64/arm64, `ffmpeg`/`ffprobe`, ~500 MB RSS with
 embeddings. Release binaries target glibc 2.39+; if a downloaded binary asks
 for a newer glibc, the container or a source build covers that host.
 
-### 2.9 FAQ
+### 2.10 FAQ
 
 1. **What is Soncore?** — the one-paragraph definition.
 2. **Is Soncore a good alternative to Navidrome?** — honest split: mature/minimal
@@ -215,7 +212,7 @@ for a newer glibc, the container or a source build covers that host.
 The FAQ answers are duplicated verbatim in the `FAQPage` JSON-LD. If an answer
 changes, change it in both places.
 
-### 2.10 Footer
+### 2.11 Footer
 
 Soncore · GitHub · Docs · Releases · AGPL-3.0 · *No cookies. No ads.*
 
@@ -244,12 +241,13 @@ Soncore · GitHub · Docs · Releases · AGPL-3.0 · *No cookies. No ads.*
   the app icons, the site assets and the OG image.
 - OG image: `assets/og.png`, 1200×630, logo on `#0d1117` with the one-liner.
 - Diagram: CSS nodes, same palette (`#0d1117`, `#2dd4bf`, `#c9d1d9`).
-- Screenshots: none on the landing page; the app screenshots live in the
-  repository README.
+- Screenshots: `site/assets/screens/` holds three 1280×800 JPEGs (Now Playing,
+  acoustic map, smart mix), lazy-loaded below the fold. The header/footer logo
+  is `icon-48.png`; the 512 master is not published.
 
 ## 5. Open decisions
 
 1. **Scope of the public demo** — read-only instance vs screenshots only.
 2. **Paid tier?** Not planned; state it explicitly if so.
-3. **Screenshots on the landing page** — the hero is a CSS mock today; real
-   captures can replace it without changing the layout.
+3. **Screenshots on the landing page** — shipped; the hero remains a CSS mock
+   so the first paint stays small.

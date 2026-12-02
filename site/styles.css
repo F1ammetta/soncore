@@ -7,7 +7,7 @@
   --ink: #c9d1d9;
   --ink-strong: #e6edf3;
   --dim: #8b949e;
-  --faint: #6e7681;
+  --faint: #7d8590;
   --accent: #2dd4bf;
   --accent-soft: rgba(45, 212, 191, 0.12);
   --radius: 16px;
@@ -105,6 +105,43 @@ code {
   font-size: 14px;
 }
 .site-header nav a:hover { color: var(--ink); text-decoration: none; }
+
+.mobile-menu { display: none; position: relative; }
+.mobile-menu summary {
+  list-style: none;
+  cursor: pointer;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 8px 12px;
+  color: var(--dim);
+  font-size: 13px;
+  user-select: none;
+}
+.mobile-menu summary::-webkit-details-marker { display: none; }
+.mobile-menu summary::after { content: " ▾"; color: var(--faint); }
+.mobile-menu[open] summary { color: var(--ink); border-color: rgba(45, 212, 191, 0.4); }
+.mobile-menu-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 30;
+  min-width: 210px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+}
+.mobile-menu-panel a {
+  padding: 8px 10px;
+  border-radius: 8px;
+  color: var(--dim);
+  font-size: 14px;
+}
+.mobile-menu-panel a:hover { background: var(--surface-2); color: var(--ink); text-decoration: none; }
 
 /* ---------------------------------------------------------------- buttons */
 .button {
@@ -339,6 +376,33 @@ h1 {
 }
 .icon svg { width: 20px; height: 20px; }
 
+/* screenshots */
+.shots {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.shots figure {
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.shots .shot-wide { grid-column: 1 / -1; }
+.shots img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-2);
+}
+.shots figcaption {
+  padding: 10px 14px 12px;
+  color: var(--dim);
+  font-size: 12px;
+}
+
 /* ---------------------------------------------------------------- how */
 .how-grid {
   display: grid;
@@ -427,12 +491,12 @@ td.no { color: var(--faint); }
 
 /* ---------------------------------------------------------------- faq */
 .narrow { max-width: 760px; }
-details {
+.narrow details {
   border-top: 1px solid var(--line);
   padding: 14px 0;
 }
-details:last-of-type { border-bottom: 1px solid var(--line); }
-summary {
+.narrow details:last-of-type { border-bottom: 1px solid var(--line); }
+.narrow summary {
   cursor: pointer;
   color: var(--ink-strong);
   font-size: 14.5px;
@@ -442,15 +506,15 @@ summary {
   align-items: center;
   gap: 16px;
 }
-summary::-webkit-details-marker { display: none; }
-summary::after {
+.narrow summary::-webkit-details-marker { display: none; }
+.narrow summary::after {
   content: "+";
   color: var(--accent);
   font-size: 18px;
   line-height: 1;
 }
-details[open] summary::after { content: "−"; }
-details p { margin: 10px 0 2px; color: var(--dim); font-size: 14px; }
+.narrow details[open] summary::after { content: "−"; }
+.narrow details p { margin: 10px 0 2px; color: var(--dim); font-size: 14px; }
 
 /* ---------------------------------------------------------------- cta */
 .cta {
@@ -487,10 +551,24 @@ details p { margin: 10px 0 2px; color: var(--dim); font-size: 14px; }
   .grid-3 { grid-template-columns: 1fr; gap: 18px; }
   .grid-2 { grid-template-columns: 1fr; gap: 18px; }
   .site-header nav { display: none; }
+  .mobile-menu { display: block; margin-left: auto; }
+  .header-inner .button { display: none; }
   .header-inner { gap: 12px; }
-  .header-inner .button { margin-left: auto; }
   .section { padding: 64px 0; }
   .hero-visual { max-width: 460px; }
+  .shots { grid-template-columns: 1fr; }
+  .shots .shot-wide { grid-column: auto; }
+  .mix-body span { white-space: normal; overflow: visible; text-overflow: clip; }
+  .table-wrap th:first-child,
+  .table-wrap td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--bg);
+    box-shadow: 1px 0 0 var(--line);
+  }
+  .table-wrap th:first-child { background: var(--surface); }
+  .terminal pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 }
 
 @media (max-width: 520px) {

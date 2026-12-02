@@ -35,9 +35,9 @@ func (c *Cache) PlaylistCover(ctx context.Context, key string, sources []CoverSo
 	if size <= 0 || size > 1200 {
 		size = 640
 	}
-	// v2: the first composer left the last slot half-painted when fewer than
-	// four covers decoded. A new prefix avoids serving those stale images.
-	dst := filepath.Join(c.dir, fmt.Sprintf("pl2_%s_%d.jpg", key, size))
+	// v3: layouts no longer cycle covers into empty slots, so old collages
+	// must be regenerated instead of served from the previous cache.
+	dst := filepath.Join(c.dir, fmt.Sprintf("pl3_%s_%d.jpg", key, size))
 	if st, err := os.Stat(dst); err == nil && st.Size() > 0 {
 		return dst, nil
 	}
@@ -75,7 +75,10 @@ func (c *Cache) PlaylistCover(ctx context.Context, key string, sources []CoverSo
 	return dst, nil
 }
 
-// loadTiles decodes at most four album covers, resized for their slot.
+// loadTiles decodes at most four album covers at full cover size. The compose
+// layouts centre-crop each one to its slot, so a full-size source is needed for
+// the single-cover and split-cover layouts; four covers still use the same
+// images as before.
 //
 // The four lookups run concurrently: with the online fallback enabled a cache
 // miss costs a network round trip, and serialising four of them would make the
@@ -84,8 +87,6 @@ func (c *Cache) loadTiles(ctx context.Context, sources []CoverSource, size int) 
 	if len(sources) > 4 {
 		sources = sources[:4]
 	}
-	tileSize := size / 2
-
 	type result struct {
 		idx int
 		img image.Image
@@ -101,7 +102,7 @@ func (c *Cache) loadTiles(ctx context.Context, sources []CoverSource, size int) 
 		wg.Add(1)
 		go func(i int, src CoverSource) {
 			defer wg.Done()
-			path, err := c.ResizedAlbum(ctx, src.AlbumID, src.TrackPath, src.Artist, src.Album, tileSize)
+			path, err := c.ResizedAlbum(ctx, src.AlbumID, src.TrackPath, src.Artist, src.Album, size)
 			if err != nil || filepath.Ext(path) == ".svg" {
 				return
 			}
@@ -135,45 +136,69 @@ func (c *Cache) loadTiles(ctx context.Context, sources []CoverSource, size int) 
 
 // compose lays the decoded covers out without stretching them.
 //
-// The canvas is always the same 2x2 grid. When fewer than four covers decoded
-// (a playlist can contain albums with no art) the available ones are cycled,
-// because the alternative — a slot with only the gradient — reads as a
-// rendering bug and looks broken in clients.
+// One cover fills the square, two split it vertically, three put one cover on
+// the left and two on the right, and four use the classic 2x2 grid. Earlier
+// versions cycled covers to fill missing slots, which made a two-album
+// playlist repeat the same pair diagonally; every decoded cover is now used
+// once and the gradient only shows when no art exists at all.
 func compose(dst *image.RGBA, tiles []image.Image, size int) {
 	if len(tiles) == 0 {
 		return
 	}
 	half := size / 2
-	slots := [4]struct{ x, y, w, h int }{
-		{0, 0, half, half},
-		{half, 0, size - half, half},
-		{0, half, half, size - half},
-		{half, half, size - half, size - half},
-	}
-	for i := 0; i < 4; i++ {
-		img := tiles[i%len(tiles)]
-		s := slots[i]
-		src := img.Bounds()
-		// Centre-crop to the slot aspect instead of squashing.
-		want := float64(s.w) / float64(s.h)
-		have := float64(src.Dx()) / float64(src.Dy())
-		if have > want {
-			newW := int(float64(src.Dy()) * want)
-			if newW > 0 && newW < src.Dx() {
-				off := (src.Dx() - newW) / 2
-				src.Min.X += off
-				src.Max.X = src.Min.X + newW
-			}
-		} else if have < want {
-			newH := int(float64(src.Dx()) / want)
-			if newH > 0 && newH < src.Dy() {
-				off := (src.Dy() - newH) / 2
-				src.Min.Y += off
-				src.Max.Y = src.Min.Y + newH
-			}
+	type slot struct{ x, y, w, h int }
+	var slots []slot
+	switch {
+	case len(tiles) == 1:
+		slots = []slot{{0, 0, size, size}}
+	case len(tiles) == 2:
+		slots = []slot{
+			{0, 0, half, size},
+			{half, 0, size - half, size},
 		}
-		draw.Draw(dst, image.Rect(s.x, s.y, s.x+s.w, s.y+s.h), img, src.Min, draw.Over)
+	case len(tiles) == 3:
+		slots = []slot{
+			{0, 0, half, size},
+			{half, 0, size - half, half},
+			{half, half, size - half, size - half},
+		}
+	default:
+		slots = []slot{
+			{0, 0, half, half},
+			{half, 0, size - half, half},
+			{0, half, half, size - half},
+			{half, half, size - half, size - half},
+		}
 	}
+	for i, s := range slots {
+		if i >= len(tiles) {
+			break
+		}
+		drawCover(dst, tiles[i], s.x, s.y, s.w, s.h)
+	}
+}
+
+// drawCover centre-crops one image into a slot without squashing it.
+func drawCover(dst *image.RGBA, img image.Image, x, y, w, h int) {
+	src := img.Bounds()
+	want := float64(w) / float64(h)
+	have := float64(src.Dx()) / float64(src.Dy())
+	if have > want {
+		newW := int(float64(src.Dy()) * want)
+		if newW > 0 && newW < src.Dx() {
+			off := (src.Dx() - newW) / 2
+			src.Min.X += off
+			src.Max.X = src.Min.X + newW
+		}
+	} else if have < want {
+		newH := int(float64(src.Dx()) / want)
+		if newH > 0 && newH < src.Dy() {
+			off := (src.Dy() - newH) / 2
+			src.Min.Y += off
+			src.Max.Y = src.Min.Y + newH
+		}
+	}
+	draw.Draw(dst, image.Rect(x, y, x+w, y+h), img, src.Min, draw.Over)
 }
 
 // paletteFor derives a stable two-colour gradient from the cache key.

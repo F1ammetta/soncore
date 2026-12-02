@@ -31,6 +31,14 @@ if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
   echo "tag v$version already exists" >&2
   exit 1
 fi
+if ! grep -q "\"softwareVersion\": \"$version\"" site/index.html; then
+  echo "site/index.html softwareVersion is not $version; merge the version bump first" >&2
+  exit 1
+fi
+if ! grep -q "Current state: v$version" AGENTS.md; then
+  echo "AGENTS.md current state is not v$version; merge the version bump first" >&2
+  exit 1
+fi
 
 git tag -a "v$version" -m "Soncore v$version"
 git push origin "v$version"
