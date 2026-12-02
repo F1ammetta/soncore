@@ -15,7 +15,7 @@
 </script>
 
 <nav
-  class="flex shrink-0 items-stretch justify-around border-t border-line bg-surface-1/95 pb-[env(safe-area-inset-bottom)] lg:hidden"
+  class="flex shrink-0 items-stretch justify-around border-t border-line bg-surface-1/95 pb-[env(safe-area-inset-bottom)] md:hidden"
   aria-label="Main"
 >
   {#each items as item (item.to)}
