@@ -34,12 +34,13 @@ func NewLRCLIB() *LRCLIB {
 func (l *LRCLIB) Name() string { return SourceLRCLIB }
 
 type lrclibRecord struct {
-	ID           int64  `json:"id"`
-	TrackName    string `json:"trackName"`
-	ArtistName   string `json:"artistName"`
-	SyncedLyrics string `json:"syncedLyrics"`
-	PlainLyrics  string `json:"plainLyrics"`
-	Instrumental bool   `json:"instrumental"`
+	ID           int64   `json:"id"`
+	TrackName    string  `json:"trackName"`
+	ArtistName   string  `json:"artistName"`
+	Duration     float64 `json:"duration"`
+	SyncedLyrics string  `json:"syncedLyrics"`
+	PlainLyrics  string  `json:"plainLyrics"`
+	Instrumental bool    `json:"instrumental"`
 }
 
 func (l *LRCLIB) Fetch(ctx context.Context, client *http.Client, q Query) (*Result, error) {
@@ -107,6 +108,20 @@ func (l *LRCLIB) fetchOne(ctx context.Context, client *http.Client, base string,
 	best := records[0]
 	bestScore := -1
 	for _, r := range records {
+		if strings.TrimSpace(r.SyncedLyrics) == "" && strings.TrimSpace(r.PlainLyrics) == "" {
+			continue
+		}
+		// A record for a live/remastered/cover version aligns at the start and
+		// drifts through the song; only accept a close duration.
+		if q.DurationMS > 0 && r.Duration > 0 {
+			diff := int64(r.Duration*1000) - q.DurationMS
+			if diff < 0 {
+				diff = -diff
+			}
+			if diff > durationTolerance {
+				continue
+			}
+		}
 		score := 0
 		if strings.EqualFold(strings.TrimSpace(r.TrackName), strings.TrimSpace(q.Title)) {
 			score += 2
@@ -114,9 +129,15 @@ func (l *LRCLIB) fetchOne(ctx context.Context, client *http.Client, base string,
 		if q.Artist != "" && strings.Contains(strings.ToLower(r.ArtistName), strings.ToLower(q.Artist)) {
 			score++
 		}
-		if score > bestScore && (r.SyncedLyrics != "" || r.PlainLyrics != "") {
+		if r.SyncedLyrics != "" {
+			score += 2
+		}
+		if score > bestScore {
 			best, bestScore = r, score
 		}
+	}
+	if bestScore < 0 {
+		return nil, ErrNotFound
 	}
 	if best.SyncedLyrics == "" && best.PlainLyrics == "" {
 		return nil, ErrNotFound
@@ -129,9 +150,10 @@ func (r lrclibRecord) toResult() *Result {
 		return &Result{Source: SourceLRCLIB, Plain: ""}
 	}
 	out := &Result{Source: SourceLRCLIB}
-	if lines := ParseLRC(r.SyncedLyrics); len(lines) > 0 {
+	if lines, offset := ParseLRCWithOffset(r.SyncedLyrics); len(lines) > 0 {
 		out.Lines = lines
 		out.Synced = true
+		out.OffsetMS = offset
 		out.Plain = plainFrom(lines)
 		return out
 	}

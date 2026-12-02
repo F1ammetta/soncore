@@ -306,6 +306,20 @@ Smaller follow-ups that are *not* blocking:
 * **Plain lyrics need line entries.** OpenSubsonic clients render
   `synced=false` documents line by line; returning an empty `line` array hides
   the lyrics. `lyrics.normalize` handles this.
+* **LRC is a family of dialects, not a format.** `ParseLRC` must keep accepting
+  comma decimals, frame separators (`[00:12:34]` = 12.34 s), `hh:mm:ss`, several
+  stamps per line, enhanced `<…>` word tags, a BOM and `[offset:…]`; `.srt` and
+  `.vtt` sidecars parse too. A parser regression here silently dumps raw
+  timestamps into the UI.
+* **A synced source must win over a plain one.** The waterfall short-circuits
+  only on synced local lyrics, keeps scanning providers for a synced result,
+  and rejects provider matches whose duration is more than ~8 s off — a live
+  version aligns at the start and drifts. Never negative-cache a transient
+  provider failure; the retry action is `Service.Refresh`.
+* **`Line.Start` must not be omitempty.** Zero is a valid time (the first line),
+  and the UI cannot seek to a missing start.
+* **Lyric highlighting reads `player.position` at 60 Hz** (rAF ticker), not
+  `timeupdate`, and auto-scroll pauses while the listener scrolls the pane.
 * Lyrics lookups must try cleaned title variants, otherwise tracks like
   `Song (Remix)` or `Song - Remastered` never match.
 * Cover art for a given ID is treated as immutable; do not serve mutable

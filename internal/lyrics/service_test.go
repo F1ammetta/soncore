@@ -411,3 +411,143 @@ func TestProvidersFromNames(t *testing.T) {
 func writeFile(path, content string) error {
 	return os.WriteFile(path, []byte(content), 0o644)
 }
+
+// fakeProvider is a scripted provider for the waterfall tests.
+type fakeProvider struct {
+	name  string
+	res   *Result
+	err   error
+	calls *int
+}
+
+func (f *fakeProvider) Name() string { return f.name }
+func (f *fakeProvider) Fetch(context.Context, *http.Client, Query) (*Result, error) {
+	if f.calls != nil {
+		*f.calls++
+	}
+	return f.res, f.err
+}
+
+func syncedResult(source string) *Result {
+	return &Result{
+		Source: source,
+		Synced: true,
+		Lines:  []Line{{StartMS: 1000, Text: "one"}, {StartMS: 2000, Text: "two"}},
+	}
+}
+
+// A plain local tag must not shadow a synced provider result.
+func TestPlainLocalDoesNotShadowSyncedProvider(t *testing.T) {
+	d := newTestDB(t)
+	dir := t.TempDir()
+	audio := filepath.Join(dir, "song.flac")
+	if err := os.WriteFile(audio, []byte("fake"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "song.lrc"), []byte("just plain words\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	track := seedTrack(t, d, "t1", audio, "Artist", "Song")
+
+	calls := 0
+	svc := NewService(d, quiet(), nil, []Provider{
+		&fakeProvider{name: "fake", res: syncedResult("fake"), calls: &calls},
+	}, time.Hour)
+
+	res, err := svc.Get(context.Background(), track)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if !res.Synced || res.Source != "fake" {
+		t.Fatalf("res = %+v, want the synced provider result", res)
+	}
+	if calls != 1 {
+		t.Errorf("provider calls = %d, want 1", calls)
+	}
+}
+
+// A plain provider answer must not stop the waterfall before a synced one.
+func TestSyncedProviderWinsOverPlainProvider(t *testing.T) {
+	d := newTestDB(t)
+	track := seedTrack(t, d, "t1", filepath.Join(t.TempDir(), "missing.flac"), "Artist", "Song")
+
+	svc := NewService(d, quiet(), nil, []Provider{
+		&fakeProvider{name: "plain", res: &Result{Source: "plain", Plain: "words"}},
+		&fakeProvider{name: "synced", res: syncedResult("synced")},
+	}, time.Hour)
+
+	res, err := svc.Get(context.Background(), track)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if !res.Synced || res.Source != "synced" {
+		t.Fatalf("res = %+v, want the synced provider", res)
+	}
+}
+
+// A timeout must not be cached as "no lyrics": the next play retries.
+func TestTransientFailureIsNotCached(t *testing.T) {
+	d := newTestDB(t)
+	track := seedTrack(t, d, "t1", filepath.Join(t.TempDir(), "missing.flac"), "Artist", "Song")
+
+	prov := &fakeProvider{name: "flaky", err: errors.New("timeout")}
+	svc := NewService(d, quiet(), nil, []Provider{prov}, time.Hour)
+
+	if _, err := svc.Get(context.Background(), track); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("err = %v, want ErrNotFound", err)
+	}
+	if st, err := d.GetStoredLyrics(context.Background(), "t1"); err == nil && st.NegativeUntil > time.Now().Unix() {
+		t.Fatalf("transient failure cached a negative row: %+v", st)
+	}
+
+	prov.err, prov.res = nil, syncedResult("flaky")
+	res, err := svc.Get(context.Background(), track)
+	if err != nil || !res.Synced {
+		t.Fatalf("retry = %+v, %v", res, err)
+	}
+}
+
+// A genuine miss is cached, and Refresh is the way out of it.
+func TestRefreshClearsNegativeCache(t *testing.T) {
+	d := newTestDB(t)
+	track := seedTrack(t, d, "t1", filepath.Join(t.TempDir(), "missing.flac"), "Artist", "Song")
+
+	prov := &fakeProvider{name: "p", err: ErrNotFound}
+	svc := NewService(d, quiet(), nil, []Provider{prov}, time.Hour)
+
+	if _, err := svc.Get(context.Background(), track); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("err = %v", err)
+	}
+	if st, err := d.GetStoredLyrics(context.Background(), "t1"); err != nil || st.NegativeUntil == 0 {
+		t.Fatalf("miss was not cached: %+v, %v", st, err)
+	}
+
+	prov.err, prov.res = nil, syncedResult("p")
+	res, err := svc.Refresh(context.Background(), track)
+	if err != nil || !res.Synced {
+		t.Fatalf("refresh = %+v, %v", res, err)
+	}
+}
+
+// The document offset survives the cache.
+func TestOffsetSurvivesPersistence(t *testing.T) {
+	d := newTestDB(t)
+	track := seedTrack(t, d, "t1", filepath.Join(t.TempDir(), "missing.flac"), "Artist", "Song")
+
+	res := syncedResult("p")
+	res.OffsetMS = 750
+	svc := NewService(d, quiet(), nil, []Provider{&fakeProvider{name: "p", res: res}}, time.Hour)
+	if _, err := svc.Get(context.Background(), track); err != nil {
+		t.Fatal(err)
+	}
+
+	// Second call is served from the stored row.
+	svc2 := NewService(d, quiet(), nil, nil, time.Hour)
+	got, err := svc2.Get(context.Background(), track)
+	if err != nil {
+		t.Fatalf("cached Get: %v", err)
+	}
+	if got.OffsetMS != 750 {
+		t.Errorf("offset = %d, want 750", got.OffsetMS)
+	}
+}

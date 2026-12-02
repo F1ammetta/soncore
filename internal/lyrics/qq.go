@@ -29,6 +29,7 @@ type qqSearch struct {
 			List []struct {
 				SongMID  string `json:"songmid"`
 				SongName string `json:"songname"`
+				Interval int    `json:"interval"`
 				Singers  []struct {
 					Name string `json:"name"`
 				} `json:"singer"`
@@ -54,7 +55,7 @@ func (q *QQ) Fetch(ctx context.Context, client *http.Client, qy Query) (*Result,
 
 	var lastErr error = ErrNotFound
 	for _, title := range titleVariants(qy.Title) {
-		res, err := q.fetchOne(ctx, client, base, qy.Artist, title)
+		res, err := q.fetchOne(ctx, client, base, qy, title)
 		if err == nil {
 			return res, nil
 		}
@@ -65,7 +66,8 @@ func (q *QQ) Fetch(ctx context.Context, client *http.Client, qy Query) (*Result,
 	return nil, lastErr
 }
 
-func (q *QQ) fetchOne(ctx context.Context, client *http.Client, base, artist, title string) (*Result, error) {
+func (q *QQ) fetchOne(ctx context.Context, client *http.Client, base string, qy Query, title string) (*Result, error) {
+	artist := qy.Artist
 	term := title
 	if artist != "" {
 		term = artist + " " + title
@@ -83,13 +85,26 @@ func (q *QQ) fetchOne(ctx context.Context, client *http.Client, base, artist, ti
 	}
 
 	mid := ""
+	bestScore := -1
 	for _, s := range list {
-		if mid == "" {
-			mid = s.SongMID
+		score := 0
+		if strings.EqualFold(strings.TrimSpace(s.SongName), strings.TrimSpace(title)) {
+			score += 2
+		} else if !strings.Contains(strings.ToLower(s.SongName), strings.ToLower(title)) {
+			continue
 		}
-		if strings.EqualFold(strings.TrimSpace(s.SongName), title) {
-			mid = s.SongMID
-			break
+		if qy.DurationMS > 0 && s.Interval > 0 {
+			diff := int64(s.Interval)*1000 - qy.DurationMS
+			if diff < 0 {
+				diff = -diff
+			}
+			if diff > durationTolerance {
+				continue
+			}
+			score += 2
+		}
+		if score > bestScore {
+			mid, bestScore = s.SongMID, score
 		}
 	}
 	if mid == "" {
@@ -113,9 +128,10 @@ func (q *QQ) fetchOne(ctx context.Context, client *http.Client, base, artist, ti
 	}
 
 	out := &Result{Source: SourceQQ}
-	if lines := ParseLRC(raw); len(lines) > 0 {
+	if lines, offset := ParseLRCWithOffset(raw); len(lines) > 0 {
 		out.Lines = lines
 		out.Synced = true
+		out.OffsetMS = offset
 		out.Plain = plainFrom(lines)
 		if strings.TrimSpace(body.Trans) != "" {
 			out.Language = "multi"

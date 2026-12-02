@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { setPageTitle } from '../lib/title.svelte'
   import { api, type ScrobblerStatus } from '../lib/api'
 
   let lastfm = $state<ScrobblerStatus | null>(null)
@@ -19,6 +20,7 @@
   )
 
   $effect(() => {
+    setPageTitle('Connections')
     void load()
   })
 

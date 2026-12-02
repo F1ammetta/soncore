@@ -39,6 +39,15 @@ The UI is now a working client, not a demo. What exists today:
   publish/unpublish, refresh cadence.
 * **Telemetry and settings** — analysis/embedding coverage, scan status and
   trigger, playback history, quality selector, server version.
+* **Lyrics** — the parser accepts the dialects real files use (`mm:ss`,
+  `mm:ss.xx`, comma decimals, frame separators, `hh:mm:ss`, several stamps per
+  line, enhanced word tags, BOM, and `[offset:…]`), plus `.srt`/`.vtt`
+  sidecars. The waterfall prefers a synced result even when a plain local tag
+  exists, rejects provider matches whose duration is far off, does not cache
+  transient failures, and exposes a per-track timing nudge, text size, source
+  label and a retry action. Highlighting runs from `requestAnimationFrame`
+  (60 Hz) instead of `timeupdate` (~4 Hz), pauses while the listener scrolls,
+  and offers "jump to current line".
 * **Accessibility** — AA contrast, visible focus rings, `aria-current`,
   dialog semantics with focus trap and Escape, live region for track changes,
   skip link, labelled controls.
@@ -420,9 +429,12 @@ Each step must keep `make build` working without Node installed.
 * **Smart Mixes** — the prompt is visible and editable, so a saved prompt mix
   keeps regenerating through the hybrid retriever; recompute, publish,
   unpublish, refresh interval and delete.
-* **Now Playing** — immersive cover with ambient colour, scrubber, full
-  transport, favourite, queue, synced lyrics with click-to-seek, back to the
-  previous page.
+* **Now Playing** — immersive cover with ambient colour, a preview-and-commit
+  scrubber with buffered range and Home/End, 44 px transport, favourite, mix
+  from artist, analysis, add-to-queue, volume and stream quality, "playing
+  from" and "next up", and synced lyrics with click-to-seek, offset, text size,
+  source, retry, roving keyboard navigation and a user-scroll guard. The queue
+  drawer and toasts are mounted on this route too.
 * **Telemetry / Settings** — analysis and embedding coverage, scan status and
   trigger, playback history, most played, quality selector, server version.
 * **Users / Connections** — accounts and Last.fm linking, unchanged.

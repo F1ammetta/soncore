@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { setPageTitle } from '../lib/title.svelte'
   import { api, type User } from '../lib/api'
 
   let users = $state<User[]>([])
@@ -17,6 +18,7 @@
   let busy = $state<string | null>(null)
 
   $effect(() => {
+    setPageTitle('Users')
     void load()
   })
 

@@ -24,6 +24,11 @@ const (
 	SourceNegative = "negative"
 )
 
+// durationTolerance is how far a provider match may be from the track's own
+// duration before it is treated as a different version. Live/remaster/cover
+// versions drift out of sync through the song, which reads as broken syncing.
+const durationTolerance = 8_000
+
 // Query is the metadata a provider needs to look a track up.
 type Query struct {
 	Artist     string
@@ -37,6 +42,9 @@ type Result struct {
 	Source   string `json:"source"`
 	Language string `json:"language,omitempty"`
 	Synced   bool   `json:"synced"`
+	// OffsetMS is the [offset:…] value baked into the document, kept so a
+	// client can start its own nudge control from the file's intent.
+	OffsetMS int64  `json:"offsetMs,omitempty"`
 	Lines    []Line `json:"lines,omitempty"`
 	Plain    string `json:"plain,omitempty"`
 }
@@ -102,9 +110,14 @@ func (s *Service) now() time.Time {
 // Get resolves lyrics for a track. It returns ErrNotFound when no source has
 // them (including while a negative cache entry is fresh).
 func (s *Service) Get(ctx context.Context, track *db.Track) (*Result, error) {
-	// Local sources are cheap and always authoritative.
+	// Local sources are cheap. A synced sidecar or tag wins outright; a plain
+	// one is only a fallback, because a provider may have the synced version.
+	var localPlain *Result
 	if r, err := s.local(track); err == nil {
-		return r, nil
+		if r.Synced && len(r.Lines) > 0 {
+			return r, nil
+		}
+		localPlain = r
 	} else if !errors.Is(err, ErrNotFound) {
 		s.Log.Debug("local lyrics", "track", track.ID, "err", err)
 	}
@@ -112,20 +125,48 @@ func (s *Service) Get(ctx context.Context, track *db.Track) (*Result, error) {
 	now := s.now().Unix()
 	if st, err := s.DB.GetStoredLyrics(ctx, track.ID); err == nil {
 		if st.NegativeUntil > now {
+			if localPlain != nil {
+				return localPlain, nil
+			}
 			return nil, ErrNotFound
 		}
 		if r, derr := decodeStored(st); derr == nil {
-			return r, nil
+			// A cached synced document is the answer. A cached plain document
+			// means the providers already ran and none had synced lyrics.
+			if r.Synced || localPlain == nil {
+				return r, nil
+			}
+			return localPlain, nil
 		}
 	}
 
 	if len(s.Providers) == 0 {
+		if localPlain != nil {
+			return localPlain, nil
+		}
 		return nil, ErrNotFound
 	}
-	return s.fetch(ctx, track)
+
+	res, err := s.fetch(ctx, track)
+	if err == nil {
+		return res, nil
+	}
+	if localPlain != nil {
+		return localPlain, nil
+	}
+	return nil, ErrNotFound
 }
 
-// local tries the embedded tag and the .lrc sidecar.
+// Refresh drops the cached row and resolves again. Used by the UI's retry
+// action, and the only way out of a negative cache entry.
+func (s *Service) Refresh(ctx context.Context, track *db.Track) (*Result, error) {
+	if err := s.DB.DeleteStoredLyrics(ctx, track.ID); err != nil {
+		return nil, err
+	}
+	return s.Get(ctx, track)
+}
+
+// local tries the embedded tag and the .lrc/.srt/.vtt sidecar.
 func (s *Service) local(track *db.Track) (*Result, error) {
 	if track.FilePath == "" {
 		return nil, ErrNotFound
@@ -138,12 +179,13 @@ func (s *Service) local(track *db.Track) (*Result, error) {
 			Plain:  plain,
 		}), nil
 	}
-	if lines, plain, synced, err := LoadSidecar(track.FilePath); err == nil {
+	if lines, plain, offset, synced, err := LoadSidecar(track.FilePath); err == nil {
 		return normalize(&Result{
-			Source: SourceSidecar,
-			Synced: synced,
-			Lines:  lines,
-			Plain:  plain,
+			Source:   SourceSidecar,
+			Synced:   synced,
+			OffsetMS: offset,
+			Lines:    lines,
+			Plain:    plain,
 		}), nil
 	}
 	return nil, ErrNotFound
@@ -184,6 +226,9 @@ func (s *Service) resolve(ctx context.Context, track *db.Track) (*Result, error)
 		DurationMS: track.DurationMS,
 	}
 
+	var plain *Result
+	answered, transientFailure := false, false
+
 	for _, p := range s.Providers {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -195,24 +240,42 @@ func (s *Service) resolve(ctx context.Context, track *db.Track) (*Result, error)
 		cancel()
 
 		switch {
-		case err == nil && hasContent(res):
+		case err == nil && res != nil && res.Synced && hasContent(res):
 			res.Source = p.Name()
 			normalize(res)
 			s.persist(ctx, track.ID, res)
 			return res, nil
-		case err != nil && !errors.Is(err, ErrNotFound) && !errors.Is(err, context.Canceled):
+		case err == nil && hasContent(res):
+			answered = true
+			if plain == nil {
+				res.Source = p.Name()
+				plain = res
+			}
+		case errors.Is(err, ErrNotFound):
+			answered = true
+		case err != nil && !errors.Is(err, context.Canceled):
+			transientFailure = true
 			s.Log.Debug("lyrics provider failed", "provider", p.Name(), "track", track.ID, "err", err)
 		}
 	}
 
-	// Cache the miss so we do not hammer providers every play.
-	now := s.now()
-	_ = s.DB.UpsertStoredLyrics(ctx, db.StoredLyrics{
-		TrackID:       track.ID,
-		Source:        SourceNegative,
-		FetchedAt:     now.Unix(),
-		NegativeUntil: now.Add(s.NegativeTTL).Unix(),
-	})
+	if plain != nil {
+		normalize(plain)
+		s.persist(ctx, track.ID, plain)
+		return plain, nil
+	}
+
+	// Cache a real miss, but not a bad network moment: a timeout must not mean
+	// "no lyrics" for the whole negative TTL.
+	if answered && !transientFailure {
+		now := s.now()
+		_ = s.DB.UpsertStoredLyrics(ctx, db.StoredLyrics{
+			TrackID:       track.ID,
+			Source:        SourceNegative,
+			FetchedAt:     now.Unix(),
+			NegativeUntil: now.Add(s.NegativeTTL).Unix(),
+		})
+	}
 	return nil, ErrNotFound
 }
 

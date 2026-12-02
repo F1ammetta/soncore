@@ -147,7 +147,7 @@
     // Re-run on every navigation.
     const path = router.path
     const search = router.search
-    setPageTitle('')
+    if (route.name === 'notfound') setPageTitle('Page not found')
     main?.scrollTo({ top: 0 })
 
     // Detail pages render their heading after their data arrives, so focus
@@ -245,6 +245,11 @@
   <Login onlogin={(u) => (user = u)} />
 {:else if route.name === 'now-playing'}
   <NowPlaying />
+  {#if searchOpen}
+    <SearchModal onclose={() => (searchOpen = false)} />
+  {/if}
+  <QueueDrawer />
+  <Toaster />
 {:else}
   <a class="skip-link" href="#main">Skip to content</a>
   <div class="app-shell flex">

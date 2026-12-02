@@ -3,6 +3,9 @@ package opensubsonic
 import (
 	"errors"
 	"net/http"
+	"strings"
+
+	"github.com/go-chi/chi/v5"
 
 	"soncore/internal/auth"
 	"soncore/internal/lyrics"
@@ -41,6 +44,7 @@ func (h *Handler) getLyricsBySongId(w http.ResponseWriter, r *http.Request, _ *a
 				DisplayTitle:  track.Title,
 				Synced:        res.Synced,
 				Lang:          lang,
+				Offset:        res.OffsetMS,
 			}
 			for _, l := range res.Lines {
 				doc.Lines = append(doc.Lines, Line{Start: l.StartMS, Value: l.Text})
@@ -73,4 +77,54 @@ func (h *Handler) getLyrics(w http.ResponseWriter, r *http.Request, _ *auth.Prin
 	}
 	env.Lyrics = out
 	Write(w, r, env, h.Cfg.DefaultFormat)
+}
+
+// apiLyrics is the first-party lyrics surface: the full document with its
+// source, whether it is synced, the file's own offset and every line including
+// a 0 ms one. `POST /api/tracks/{id}/lyrics/refresh` drops the cache first.
+func (h *Handler) apiLyrics(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	ctx := r.Context()
+	track, err := h.DB.GetTrack(ctx, id)
+	if err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "track not found"})
+		return
+	}
+
+	out := map[string]any{"found": false, "synced": false, "offsetMs": 0, "lines": []any{}}
+	if h.Lyrics == nil {
+		writeJSON(w, http.StatusOK, out)
+		return
+	}
+
+	var res *lyrics.Result
+	if r.Method == http.MethodPost {
+		res, err = h.Lyrics.Refresh(ctx, track)
+	} else {
+		res, err = h.Lyrics.Get(ctx, track)
+	}
+	if err != nil {
+		if !errors.Is(err, lyrics.ErrNotFound) {
+			// A provider failure is reported as "not found" today; the retry
+			// action is the client's escape hatch either way.
+			h.Log.Debug("lyrics lookup", "track", track.ID, "err", err)
+		}
+		writeJSON(w, http.StatusOK, out)
+		return
+	}
+
+	lines := make([]map[string]any, 0, len(res.Lines))
+	for _, line := range res.Lines {
+		lines = append(lines, map[string]any{"start": line.StartMS, "value": line.Text})
+	}
+	out = map[string]any{
+		"found":    true,
+		"source":   res.Source,
+		"synced":   res.Synced && len(lines) > 0,
+		"lang":     strings.TrimSpace(res.Language),
+		"offsetMs": res.OffsetMS,
+		"lines":    lines,
+		"plain":    res.Plain,
+	}
+	writeJSON(w, http.StatusOK, out)
 }

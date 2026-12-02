@@ -30,10 +30,10 @@
       data = await api.trackAnalysis(id)
       setPageTitle(data.track.title || 'Track')
       similar = await subsonic.similarSongs(data.track.id, 8).catch(() => [])
-      void subsonic
+      void api
         .lyrics(data.track.id)
         .then((doc) => {
-          const text = (doc?.line ?? []).map((l) => l.value).filter(Boolean)
+          const text = (doc?.lines ?? []).map((l) => l.value).filter(Boolean)
           lyrics = text.length > 0 ? text.slice(0, 12).join('\n') : null
         })
         .catch(() => (lyrics = null))
