@@ -18,7 +18,7 @@ default = []
 embed = ["dep:ort", "dep:tokenizers"]
 
 [dependencies]
-symphonia = { version = "0.5", features = ["all"] }
+symphonia = { version = "0.6", features = ["all"] }
 rustfft = "6"
 ebur128 = "0.1"
 ort = { version = "2.0.0-rc.15", default-features = false, features = [
