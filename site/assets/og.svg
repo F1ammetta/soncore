@@ -8,7 +8,8 @@
     </linearGradient>
   </defs>
   <rect width="1200" height="630" fill="url(#bg)"/>
-  <image href="logo.svg" x="90" y="150" width="328" height="328" />
+  <defs><clipPath id="tile"><rect x="90" y="150" width="328" height="328" rx="64"/></clipPath></defs>
+  <image href="logo.png" x="90" y="150" width="328" height="328" clip-path="url(#tile)" />
   <text x="470" y="300" font-family="DejaVu Sans, Liberation Sans, sans-serif" font-size="92" font-weight="700" fill="#e6edf3">Soncore</text>
   <text x="472" y="368" font-family="DejaVu Sans, Liberation Sans, sans-serif" font-size="34" fill="#8b949e">A music server that actually listens.</text>
   <text x="472" y="470" font-family="DejaVu Sans, Liberation Sans, sans-serif" font-size="26" fill="#2dd4bf">soncore.net</text>

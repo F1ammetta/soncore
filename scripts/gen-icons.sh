@@ -17,8 +17,10 @@ if [ ! -f "$src" ]; then
 fi
 
 mkdir -p "$out" "$root/site/assets/icons"
-cp "$src" "$root/web/public/logo.svg"
-cp "$src" "$root/site/assets/logo.svg"
+if [ -f "$root/assets/logo.png" ]; then
+  cp "$root/assets/logo.png" "$root/web/public/logo.png"
+  cp "$root/assets/logo.png" "$root/site/assets/logo.png"
+fi
 
 if command -v rsvg-convert >/dev/null 2>&1; then
   for size in 32 48 180 192 512; do
