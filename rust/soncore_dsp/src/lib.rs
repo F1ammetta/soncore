@@ -269,7 +269,7 @@ pub unsafe extern "C" fn soncore_embedder_new(
             err_cap,
             "embeddings not compiled in (build with --features embed)",
         );
-        return ptr::null_mut();
+        ptr::null_mut()
     }
 
     #[cfg(feature = "embed")]
@@ -307,12 +307,18 @@ pub unsafe extern "C" fn soncore_embedder_new(
 /// `e` must come from `soncore_embedder_new` and must not be freed twice.
 #[no_mangle]
 pub unsafe extern "C" fn soncore_embedder_free(e: *mut c_void) {
-    if e.is_null() {
-        return;
-    }
+    // The guard is not optional: Box::from_raw(NULL) is UB. Clippy's
+    // needless_return fix would have removed it because, without the embed
+    // feature, nothing follows, so the check is written as a positive branch.
     #[cfg(feature = "embed")]
     {
-        drop(Box::from_raw(e as *mut embed::Embedder));
+        if !e.is_null() {
+            drop(Box::from_raw(e as *mut embed::Embedder));
+        }
+    }
+    #[cfg(not(feature = "embed"))]
+    {
+        let _ = e;
     }
 }
 
@@ -340,7 +346,7 @@ pub unsafe extern "C" fn soncore_embed_track(
             err_cap,
             "embeddings not compiled in (build with --features embed)",
         );
-        return -2;
+        -2
     }
 
     #[cfg(feature = "embed")]
@@ -398,8 +404,12 @@ pub unsafe extern "C" fn soncore_embedder_new_text(
     #[cfg(not(feature = "embed"))]
     {
         let _ = (model_path, tokenizer_path);
-        write_err(err, err_cap, "embeddings not compiled in (build with --features embed)");
-        return ptr::null_mut();
+        write_err(
+            err,
+            err_cap,
+            "embeddings not compiled in (build with --features embed)",
+        );
+        ptr::null_mut()
     }
 
     #[cfg(feature = "embed")]
@@ -423,7 +433,9 @@ pub unsafe extern "C" fn soncore_embedder_new_text(
             }
         };
 
-        match catch_unwind(AssertUnwindSafe(|| embed::Embedder::new_text(&model, &tokenizer))) {
+        match catch_unwind(AssertUnwindSafe(|| {
+            embed::Embedder::new_text(&model, &tokenizer)
+        })) {
             Ok(Ok(embedder)) => Box::into_raw(Box::new(embedder)) as *mut c_void,
             Ok(Err(message)) => {
                 write_err(err, err_cap, &message);
@@ -454,8 +466,12 @@ pub unsafe extern "C" fn soncore_embedder_load_text(
     #[cfg(not(feature = "embed"))]
     {
         let _ = (e, model_path, tokenizer_path);
-        write_err(err, err_cap, "embeddings not compiled in (build with --features embed)");
-        return -2;
+        write_err(
+            err,
+            err_cap,
+            "embeddings not compiled in (build with --features embed)",
+        );
+        -2
     }
 
     #[cfg(feature = "embed")]
@@ -513,8 +529,12 @@ pub unsafe extern "C" fn soncore_embed_text(
     #[cfg(not(feature = "embed"))]
     {
         let _ = (e, text, out, out_cap);
-        write_err(err, err_cap, "embeddings not compiled in (build with --features embed)");
-        return -2;
+        write_err(
+            err,
+            err_cap,
+            "embeddings not compiled in (build with --features embed)",
+        );
+        -2
     }
 
     #[cfg(feature = "embed")]
