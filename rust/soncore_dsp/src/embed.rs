@@ -156,7 +156,10 @@ impl Embedder {
                 .map_err(|e| format!("load text model {model_path}: {e}"))?
         };
 
-        let wants_mask = session.inputs().iter().any(|i| i.name() == "attention_mask");
+        let wants_mask = session
+            .inputs()
+            .iter()
+            .any(|i| i.name() == "attention_mask");
         if !session.inputs().iter().any(|i| i.name() == "input_ids") {
             return Err("text model has no input_ids input".to_string());
         }
