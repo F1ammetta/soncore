@@ -23,8 +23,8 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - name: ffmpeg for artwork/stream tests
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: ffmpeg (preinstalled; install only if missing)
+        run: command -v ffmpeg >/dev/null || (sudo apt-get update && sudo apt-get install -y ffmpeg)
       - run: make vet
       - run: make test
 
