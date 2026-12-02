@@ -82,7 +82,9 @@ input[type="range"] {
 /* The scroll container itself is focused on navigation, which should not
    draw a ring around the whole page. */
 main:focus,
-main:focus-visible {
+main:focus-visible,
+h1[tabindex="-1"]:focus,
+h1[tabindex="-1"]:focus-visible {
   outline: none;
 }
 

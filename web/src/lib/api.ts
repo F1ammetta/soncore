@@ -195,6 +195,27 @@ export type SearchResults = {
   artists: Artist[]
 }
 
+export type ExplorePoint = {
+  id: string
+  x: number
+  y: number
+  title?: string
+  artist?: string
+  albumId?: string
+  genre?: string
+  key?: string
+  energy?: number
+}
+
+export type ExploreResult = {
+  space: 'embedding' | 'acoustic'
+  points: ExplorePoint[]
+  total: number
+  plotted: number
+  generatedAt: number
+  cached: boolean
+}
+
 export type AnalysisFeatures = {
   bpm?: number
   bpmConfidence?: number
@@ -569,6 +590,48 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ prompt, count }),
     }),
+
+  explore: async (space?: 'embedding' | 'acoustic', refresh = false): Promise<ExploreResult> => {
+    const q = new URLSearchParams()
+    if (space) q.set('space', space)
+    if (refresh) q.set('refresh', '1')
+    const raw = await request<{
+      space: 'embedding' | 'acoustic'
+      total: number
+      plotted: number
+      generatedAt: number
+      cached: boolean
+      points: Array<{
+        id: string
+        x: number
+        y: number
+        t?: string
+        a?: string
+        al?: string
+        g?: string
+        k?: string
+        e?: number
+      }>
+    }>(`/api/explore?${q}`, {}, { timeoutMs: 60000 })
+    return {
+      space: raw.space,
+      total: raw.total,
+      plotted: raw.plotted,
+      generatedAt: raw.generatedAt,
+      cached: raw.cached,
+      points: raw.points.map((p) => ({
+        id: p.id,
+        x: p.x,
+        y: p.y,
+        title: p.t,
+        artist: p.a,
+        albumId: p.al,
+        genre: p.g,
+        key: p.k,
+        energy: p.e,
+      })),
+    }
+  },
 
   stats: () => request<Stats>('/api/stats'),
   scan: () => request<ScanStatus>('/api/scan'),

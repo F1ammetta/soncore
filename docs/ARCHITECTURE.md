@@ -577,6 +577,19 @@ mix. Sessions feed a personal co-listening graph. Cluster names are stable
 (`Mix N`) because clients dedupe by name; the descriptor and seed artists live
 in the reason.
 
+### Acoustic map
+
+`GET /api/explore` projects every analysed track into two dimensions with two
+power iterations over the active space (CLAP embeddings when present, the
+22-d acoustic vectors otherwise). The projection is deterministic — fixed
+start vector, fixed iteration count, canonical sign, tracks sorted by id — so
+the map does not move between page loads or restarts. Centring then deflating
+the first component keeps the axes orthogonal; each axis is scaled by its
+maximum absolute value so outliers do not squash the cloud. The result is
+cached for 15 minutes per space (`?refresh=1` bypasses it) and the UI draws it
+on a canvas with pan/zoom, genre/energy/key colouring, a text filter,
+neighbour highlighting and a list view.
+
 ### Similarity
 
 Two spaces are indexed by `sqlite-vec`:

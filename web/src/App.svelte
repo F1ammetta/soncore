@@ -13,6 +13,7 @@
   import Toaster from './components/Toaster.svelte'
   import Album from './routes/Album.svelte'
   import Artist from './routes/Artist.svelte'
+  import Explore from './routes/Explore.svelte'
   import Connections from './routes/Connections.svelte'
   import Home from './routes/Home.svelte'
   import Library from './routes/Library.svelte'
@@ -33,6 +34,7 @@
     | { name: 'home' }
     | { name: 'library' }
     | { name: 'search' }
+    | { name: 'explore' }
     | { name: 'album'; id: string }
     | { name: 'artist'; id: string }
     | { name: 'track'; id: string }
@@ -72,6 +74,8 @@
         return { name: 'library' }
       case '/search':
         return { name: 'search' }
+      case '/explore':
+        return { name: 'explore' }
       case '/playlists':
         return { name: 'playlists' }
       case '/mixes':
@@ -227,6 +231,8 @@
           <Library />
         {:else if route.name === 'search'}
           <Search />
+        {:else if route.name === 'explore'}
+          <Explore />
         {:else if route.name === 'album'}
           {#key route.id}<Album id={route.id} />{/key}
         {:else if route.name === 'artist'}

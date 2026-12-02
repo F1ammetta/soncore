@@ -12,7 +12,7 @@ system, read [PROJECT.md](../PROJECT.md). Architecture lives in
 | **M1** | Go control plane: config, schema, auth, scanner, streaming, OpenSubsonic API | ✅ Complete, verified on real library |
 | **M2** | Rust DSP via cgo + analysis persistence + lyrics waterfall | ✅ Complete, verified on real library |
 | **M3** | ONNX CLAP/MERT, `sqlite-vec`, similarity endpoints | ✅ Complete: sqlite-vec, acoustic vectors, CLAP embeddings, all four endpoints. MERT deferred (B-7) |
-| **M4** | Vibe engine + Web UI | ✅ MVP complete (mix engine, session API, embedded Svelte UI); acoustic map outstanding |
+| **M4** | Vibe engine + Web UI | ✅ Complete (mix engine, session API, embedded Svelte client, acoustic map) |
 
 ---
 
@@ -584,7 +584,10 @@ profile sending `u=test&p=test`, not from the account being tested.
 ### Remaining
 
 1. Self-service password change (admins can already reset any password).
-2. 2D acoustic-map projection (server-side PCA/UMAP) for `/explore`.
+2. ~~2D acoustic-map projection (server-side PCA/UMAP) for `/explore`.~~
+   Done: `internal/explore` projects the active vector space with two power
+   iterations per request, cached for 15 minutes; the UI renders it on a
+   canvas with pan/zoom, colour modes, neighbour highlighting and a list view.
 3. Browser automation for the UI.
 4. ffmpeg PCM fallback for Opus/APE/WavPack analysis (B-2).
 

@@ -46,6 +46,10 @@ type Handler struct {
 	infoMu    sync.Mutex
 	infoCache map[string]infoEntry
 	infoWarn  sync.Once
+
+	// Acoustic map projection cache (see api_explore.go).
+	exploreMu    sync.Mutex
+	exploreCache map[string]exploreEntry
 }
 
 type endpoint func(w http.ResponseWriter, r *http.Request, p *auth.Principal, q params)
@@ -226,6 +230,8 @@ func (h *Handler) Routes() http.Handler {
 
 			pr.Get("/scan", h.apiScan)
 			pr.Post("/scan", h.apiScan)
+
+			pr.Get("/explore", h.apiExplore)
 
 			pr.Get("/stats", h.apiStats)
 			pr.Get("/history", h.apiHistory)

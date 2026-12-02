@@ -20,6 +20,9 @@ The UI is now a working client, not a demo. What exists today:
   pages; similar tracks and an analysis panel with re-analysis.
 * **Search** — `Cmd+K` / `/` modal and a full `/search?q=` page, grouped by
   tracks, albums and artists.
+* **Acoustic map** (`/explore`) — a 2D projection of the active vector space
+  (CLAP embeddings, acoustic fallback) with pan/zoom, colouring by genre,
+  energy or key, a text filter, neighbour highlighting and a list view.
 * **Playback** — one audio owner with queue editing (play next, add, reorder,
   remove, clear), server-persisted queue, media-session actions, retry on
   failure, mobile seek, keyboard transport.
@@ -36,8 +39,8 @@ The UI is now a working client, not a demo. What exists today:
   padding.
 
 Still roadmap (tracked in `docs/BACKLOG.md` and the list at the end of this
-document): the `/explore` acoustic map, waveform/spectrum visualisers,
-gapless playback, offline PWA shell, and precompressed assets.
+document): waveform/spectrum visualisers, gapless playback, offline PWA shell,
+and precompressed assets.
 
 ## 1. Stack decision: Svelte 5 + Tailwind, embedded in the Go binary
 
@@ -89,7 +92,8 @@ internal/webui/dist/     or web/dist embedded via go:embed all:dist
 ### Bundle budget
 
 Target, not a promise: **≤ 150 KB gzipped JS + CSS** for the initial route, with
-the lyrics view and acoustic map lazily imported. The "40–60 KB" figure in the
+the lyrics view and acoustic map lazily imported. (The map is a small canvas
+component; it ships in the main chunk today.) The "40–60 KB" figure in the
 original brief is unrealistic once Svelte runtime, router, and Tailwind output
 are included; measure it in CI and fail the build if the budget is exceeded.
 
@@ -175,7 +179,7 @@ exposed by any endpoint yet**. M4 must add it (see §7).
 | `/settings` | Scan trigger, coverage, quality, server version |
 | `/users` | Admin: accounts, create/reset/enable |
 | `/connections` | Last.fm linking |
-| `/explore` | **Not built** (acoustic map; needs the server-side projection) |
+| `/explore` | Acoustic map: 2D projection, pan/zoom, colour modes, filter, neighbours, list view |
 
 `/` must not be a wall of "recently added". Recent items are a compact shelf
 below the fold; discovery is the hero.
@@ -303,7 +307,7 @@ Nothing below exists yet. Listed in dependency order.
 | 6 | `/api/vibe/query` | **Done** — deterministic parser, reports `applied`/`unmatched` |
 | 7 | `/api/stats` | **Done** — counters, completion leaderboard, skip rate |
 | 8 | Queue/transition preview | **Done** — `keyRelation` + `bpmDelta` on every mix step |
-| 9 | Acoustic map projection | **Open** — needs PCA/UMAP over embeddings server-side |
+| 9 | Acoustic map projection | **Done** — `internal/explore` (power iteration) + `/api/explore` + canvas UI |
 
 Note on item 2: the implemented CSRF defence is `SameSite=Strict` plus a
 required `Content-Type: application/json` on mutations, not a custom header —
@@ -369,7 +373,7 @@ rendering problem over precomputed coordinates, not a client-side ML problem.
 4. Now Playing + lyrics (data already exists).
 5. Library/Explore grids.
 6. Mix builder + vibe prompt (blocked on M4 backend).
-7. Acoustic map (blocked on embeddings + projection).
+7. ~~Acoustic map~~ (done: `/api/explore` + `/explore`).
 
 Each step must keep `make build` working without Node installed.
 
