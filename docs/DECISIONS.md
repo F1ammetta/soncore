@@ -1524,3 +1524,32 @@ server-side state (stars, plays, playlists, bookmarks, saved mixes,
 recommendations) is migrated, not reset. `db.IsSafeID` plus tests in
 `internal/db`, `internal/scanner` and `internal/api/opensubsonic` pin the
 contract. Any future id scheme must keep the property, not just determinism.
+
+## ADR-054 — Container packaging and the release glibc baseline
+
+**Status:** accepted.
+
+**Context.** Soncore is designed as one binary plus SQLite, and systemd is the
+primary deployment. A large share of self-hosted users run everything in
+Docker/Podman and will not install a raw binary on the host, so the absence of
+a Dockerfile was an adoption cliff. Separately, the release workflow used
+`ubuntu-latest`, which moved to Ubuntu 26.04 (glibc 2.43), while the arm64 leg
+stayed on 24.04 (glibc 2.39). The amd64 tarball therefore required a newer
+glibc than most current distributions, and the two architectures silently
+diverged.
+
+**Decision.** Keep the single binary and systemd as the primary path, and ship
+an optional container: a multi-stage `Dockerfile` that builds
+`make build-embed` on Ubuntu 24.04 and runs it with ffmpeg, a non-root user,
+`/music:ro` and `/data`, plus a minimal `compose.yml`. The image carries its
+own libc, so the host's glibc does not matter. Pin both release legs to
+Ubuntu 24.04 so the tarballs share a glibc 2.39 baseline, and fail the release
+if any `GLIBC_*` symbol is newer.
+
+**Consequences.** Tarballs run on Ubuntu 24.04+, Debian 13+, Fedora 40+ and
+current rolling distributions; older hosts use the container or build from
+source. The release workflow no longer drifts when
+`ubuntu-latest` advances. The container build is slower than a tarball install
+and is not the default. No registry image is published yet, so
+`docker compose up --build` compiles locally; adding one is a packaging
+decision for later, not an architectural change.

@@ -19,7 +19,7 @@ WEB_DIST := $(shell find internal/webui/dist -type f 2>/dev/null)
 VERSION  ?= $(patsubst v%,%,$(shell git describe --tags --abbrev=0 2>/dev/null || echo 0.0.0-dev))$(shell git diff --quiet 2>/dev/null || echo -dirty)
 LDFLAGS  := -s -w -X soncore/internal/config.Version=$(VERSION)
 
-.PHONY: all build build-dsp build-embed dsp dsp-embed rust rust-test rust-test-embed test test-dsp vet fmt check check-dsp logo models notices bundle-check release web run clean
+.PHONY: all build build-dsp build-embed dsp dsp-embed rust rust-test rust-test-embed test test-dsp vet fmt check check-dsp logo models notices bundle-check release web docker-build run clean
 
 all: build
 
@@ -104,6 +104,9 @@ web: logo
 	@rm -rf internal/webui/dist
 	@cp -r web/dist internal/webui/dist
 	@echo "embedded UI rebuilt; now run 'make build'"
+
+docker-build:
+	docker build --build-arg VERSION=$(VERSION) -t soncore:$(VERSION) .
 
 run: build
 	./$(BIN)

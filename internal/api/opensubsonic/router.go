@@ -155,7 +155,7 @@ func New(database *db.DB, cfg *config.Config, authenticator *auth.Authenticator,
 		"createPlaylist": h.createPlaylist,
 		"updatePlaylist": h.updatePlaylist,
 		"deletePlaylist": h.deletePlaylist,
-		// Lyrics (sidecar-only until the Milestone 2 waterfall)
+		// Lyrics: tags and sidecars, then the provider waterfall.
 		"getLyrics":         h.getLyrics,
 		"getLyricsBySongId": h.getLyricsBySongId,
 	}

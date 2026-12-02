@@ -1,6 +1,6 @@
 [Unit]
 Description=Soncore OpenSubsonic music server
-Documentation=https://github.com/soncore/soncore
+Documentation=https://github.com/F1ammetta/soncore/tree/main/docs
 After=network-online.target
 Wants=network-online.target
 

@@ -27,7 +27,7 @@ type LRCLIB struct {
 func NewLRCLIB() *LRCLIB {
 	return &LRCLIB{
 		BaseURL:   "https://lrclib.net",
-		UserAgent: "Soncore/0.1 (https://github.com/soncore/soncore)",
+		UserAgent: "Soncore/0.1 (https://github.com/F1ammetta/soncore)",
 	}
 }
 

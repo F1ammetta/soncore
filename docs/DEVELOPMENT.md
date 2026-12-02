@@ -1,6 +1,6 @@
 # Development status
 
-Last updated: 2026-11-30. This is the working log: what is done, what is
+Last updated: 2026-12-02. This is the working log: what is done, what is
 verified, and what comes next. For a single coherent description of the whole
 system, read [PROJECT.md](../PROJECT.md). Architecture lives in
 [ARCHITECTURE.md](ARCHITECTURE.md); rationale in [DECISIONS.md](DECISIONS.md).
@@ -599,11 +599,16 @@ profile sending `u=test&p=test`, not from the account being tested.
 make release VERSION=0.1.0
 ```
 
-This requires a clean `main` that matches `origin/main`; it tags `v0.1.0` and
+This requires a clean `main` that matches `origin/main`; it tags the version and
 pushes the tag. The Release workflow then builds DSP+embeddings binaries on
 native amd64 and arm64 runners, packages each with the licence and third-party
 notices, generates `SHA256SUMS.txt`, and publishes the GitHub release. Tags are
 protected against update/deletion by a repository ruleset.
+
+Both legs are pinned to Ubuntu 24.04 so the tarballs share a glibc 2.39
+baseline; the workflow fails if the linked binary references a newer
+`GLIBC_*` symbol. `Dockerfile` and `compose.yml` build the same binary on
+Debian bookworm (glibc 2.36) for older hosts.
 
 ## How to work on the project
 

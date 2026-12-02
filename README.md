@@ -18,8 +18,9 @@ Subsonic client.
 
 ## Highlights
 
-- **Local-first.** One binary, SQLite, no containers, no cloud, nothing leaves
-  your network.
+- **Local-first.** One binary, SQLite, no cloud, nothing leaves your
+  network. systemd is the primary path; a Dockerfile is included for
+  container-only homelabs.
 - **Sonic similarity.** CLAP embeddings plus hand-crafted DSP features, not just
   tags.
 - **Playlists that keep themselves.** For You mixes, On Repeat, Fresh Finds,
@@ -69,9 +70,19 @@ make models        # optional CLAP weights, checksum-pinned
 sudo install -m0755 bin/soncore /usr/local/bin/
 ```
 
+Or run the container. It builds the same binary on Ubuntu 24.04 and carries its
+own libc, so it also works on hosts older than the release baseline:
+
+```bash
+cp deploy/docker.env.example .env   # music path + first-start admin password
+docker compose up -d --build
+```
+
 Set `SONCORE_MUSIC_DIR`, `SONCORE_DATA_DIR` and `SONCORE_SECRET_KEY`, then run
 it under systemd. Requirements: Linux, `ffmpeg`/`ffprobe`, Go 1.26+ (Rust for
-the compute plane).
+the compute plane). Binaries built from this tree target glibc 2.39 or newer
+(Ubuntu 24.04+, Debian 13+). If a downloaded binary asks for a newer glibc,
+use the container or build from source.
 
 Full guide: [docs/INSTALL.md](docs/INSTALL.md). Environment reference:
 [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
@@ -86,7 +97,7 @@ the browser is a first-class client too.
 
 | | |
 |---|---|
-| [Install](docs/INSTALL.md) | build flavours, models, systemd, NGINX |
+| [Install](docs/INSTALL.md) | build flavours, models, Docker, systemd, NGINX |
 | [Configuration](docs/CONFIGURATION.md) | environment, secrets, Last.fm |
 | [API](docs/API.md) | OpenSubsonic and `/api` surface |
 | [Architecture](docs/ARCHITECTURE.md) | topology, analysis, discovery |

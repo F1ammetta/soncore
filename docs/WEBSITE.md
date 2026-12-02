@@ -22,7 +22,8 @@ already work.
 
 **Audience.** People with 1k–50k local tracks who run a home server (NUC, NAS,
 Raspberry Pi class) and are tired of either a bare file browser or a stack of
-containers.
+containers required; a Dockerfile and compose.yml are offered for
+container-only homelabs.
 
 **Problem.** A music server that doesn't understand the music gives you
 alphabetical lists. Streaming services understand the music but don't have your
@@ -174,8 +175,17 @@ sudo install -m755 bin/soncore /usr/local/bin/
 sudo systemctl enable --now soncore
 ```
 
+Or run the container (same binary, self-contained image for older-glibc
+hosts):
+
+```sh
+cp deploy/docker.env.example .env
+docker compose up -d --build
+```
+
 Requirements: Linux amd64/arm64, `ffmpeg`/`ffprobe`, ~500 MB RSS with
-embeddings.
+embeddings. Release binaries target glibc 2.39+; if a downloaded binary asks
+for a newer glibc, the container or a source build covers that host.
 
 ### 2.9 FAQ
 
