@@ -17,6 +17,26 @@ import (
 	"soncore/internal/db"
 )
 
+func TestAPIErrorPermanent(t *testing.T) {
+	cases := []struct {
+		code int
+		want bool
+	}{
+		{4, true},   // authentication failed
+		{6, true},   // unknown artist
+		{9, true},   // invalid session key
+		{11, false}, // service offline: worth retrying
+		{29, false}, // rate limit: worth retrying
+		{33, true},  // API key owner has no Pro subscription
+	}
+	for _, tc := range cases {
+		err := &APIError{Code: tc.code}
+		if got := err.Permanent(); got != tc.want {
+			t.Errorf("code %d: Permanent = %v, want %v", tc.code, got, tc.want)
+		}
+	}
+}
+
 func TestSign(t *testing.T) {
 	c := &Client{APIKey: "KEY", Secret: "SECRET"}
 	got := c.Sign(map[string]string{
