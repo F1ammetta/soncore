@@ -89,6 +89,7 @@ Subsonic token auth:
 | `POST /api/mixes/{id}/refresh` | Regenerate a published playlist |
 | `GET /api/history` | Recent plays with completion and skip |
 | `GET /api/recommendations` | Generated playlists with tracks, reasons, covers |
+| `GET /api/explore` | 2D acoustic map (`?space=embedding|acoustic`, `?refresh=1`); cached for 15 minutes |
 | `POST /api/recommendations/refresh` | Regenerate now |
 | `POST /api/vibe/query` | Hybrid prompt retrieval → ordered preview |
 | `GET /api/stats` | Library, analysis and listening telemetry |
