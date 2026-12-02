@@ -61,6 +61,9 @@ func toAlbum(a db.Album) AlbumID3 {
 		Starred:   ISOPtr(a.StarredAt),
 		Year:      a.Year,
 		Genre:     a.Genre,
+		IsDir:     true,
+		Parent:    a.ArtistID,
+		Artists:   SimpleArtists{{ID: a.ArtistID, Name: a.ArtistName}},
 	}
 }
 
@@ -97,6 +100,11 @@ func toChild(t db.Track) Child {
 		SamplingRate:  t.SampleRate,
 		BitDepth:      t.BitDepth,
 		DisplayArtist: t.ArtistName,
+		Artists:       SimpleArtists{{ID: t.ArtistID, Name: t.ArtistName}},
+		AlbumArtists:  SimpleArtists{{ID: t.ArtistID, Name: t.ArtistName}},
+	}
+	if c.DiscNumber == 0 {
+		c.DiscNumber = 1
 	}
 	if t.ReplayGainDB != nil {
 		c.ReplayGain = &ReplayGain{TrackGain: *t.ReplayGainDB}
@@ -171,4 +179,13 @@ func lessLetter(a, b string) bool {
 		return true
 	}
 	return a < b
+}
+
+// emptyIndexes keeps the JSON array present when a library has no artists: a
+// nil slice marshals as null, which clients that expect an array reject.
+func emptyIndexes(indexes []Index) []Index {
+	if indexes == nil {
+		return []Index{}
+	}
+	return indexes
 }

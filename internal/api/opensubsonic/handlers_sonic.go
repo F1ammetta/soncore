@@ -168,7 +168,7 @@ func (h *Handler) similarSongs(w http.ResponseWriter, r *http.Request, q params,
 		return
 	}
 
-	out := &Songs{}
+	out := &Songs{Songs: make([]Child, 0, len(tracks))}
 	for _, t := range tracks {
 		out.Songs = append(out.Songs, toChild(t))
 	}
