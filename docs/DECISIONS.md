@@ -1393,3 +1393,37 @@ player sends reports too. Forwarding naively would double-scrobble.
 * Removing/rotating the Last.fm API key disables the feature cleanly; linked
   sessions stay in the DB but the UI reports it unconfigured.
 * Now-playing updates are best-effort and never queued.
+
+---
+
+## ADR-050 — License: AGPL-3.0, with models kept out of the source
+
+**Status:** Accepted
+
+**Context.** The project is a self-hosted *server* whose value is the whole
+system (analysis, discovery, UI). The realistic competitive risk is not someone
+linking the code into an app; it is someone hosting a polished closed fork. The
+CLAP weights are ~156 MB of third-party data (Apache-2.0, LAION via Xenova's
+ONNX conversion), updated independently of the code.
+
+**Decision.**
+
+* Code is **AGPL-3.0-only**. Self-hosting and modification are unrestricted;
+  offering a modified version over a network requires publishing its source.
+  Charging for hosting/support remains allowed.
+* The models are **not** committed or bundled. `make models` downloads a pinned
+  HuggingFace revision and verifies SHA-256 into `data/models` (or
+  `SONCORE_MODELS_DIR`). This avoids redistributing third-party weights, keeps
+  the repository small, and makes model updates deliberate.
+* Without models the server still works: analysis and the 22-d acoustic
+  similarity are unaffected, and semantic features degrade gracefully.
+
+**Consequences.**
+
+* A fresh clone builds without network; embeddings require one explicit
+  download step.
+* Binary releases must carry the AGPL source offer. If models are ever shipped
+  as a convenience, Apache-2.0 attribution is required and GitHub's 100 MB file
+  limit forces a release asset or LFS.
+* Before publishing binaries, add third-party notices (ONNX Runtime is MIT and
+  is statically linked; Symphonia is MPL-2.0; SQLite is public domain).

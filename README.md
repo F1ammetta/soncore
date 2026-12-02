@@ -290,25 +290,24 @@ Embeddings are a separate, **optional** capability:
 
 * `make build-embed` enables the Rust `embed` feature, which links ONNX Runtime
   statically (no runtime `.so`); the first build downloads ORT.
-* The model file is **not bundled**. Point `SONCORE_EMBED_MODEL` at a CLAP
-  audio-tower ONNX export:
+* The model files are **not bundled** with the source: they are third-party
+  data (Apache-2.0, ~156 MB) and update independently. Fetch them with a pinned
+  revision and checksum verification:
 
   ```bash
-  mkdir -p data/models
-  curl -L -o data/models/clap-audio.onnx \
-    https://huggingface.co/Xenova/clap-htsat-unfused/resolve/main/onnx/audio_model_quantized.onnx
-  # optional: semantic prompt search
-  curl -L -o data/models/clap-text.onnx \
-    https://huggingface.co/Xenova/clap-htsat-unfused/resolve/main/onnx/text_model_quantized.onnx
-  curl -L -o data/models/clap-tokenizer.json \
-    https://huggingface.co/Xenova/clap-htsat-unfused/resolve/main/tokenizer.json
+  make models          # -> ./data/models, verifies SHA-256
+  ```
 
+  Then point the server at them (the script prints these lines):
+
+  ```bash
   export SONCORE_EMBED_MODEL="$PWD/data/models/clap-audio.onnx"
   export SONCORE_EMBED_TEXT_MODEL="$PWD/data/models/clap-text.onnx"
   export SONCORE_EMBED_TOKENIZER="$PWD/data/models/clap-tokenizer.json"
   ```
 
-  34 MB audio tower, 121 MB text tower, 2 MB tokenizer.
+  34 MB audio tower, 121 MB text tower, 2 MB tokenizer. Source:
+  `Xenova/clap-htsat-unfused` (converted from LAION CLAP), pinned by commit.
 * Without a model the server still works: analysis and acoustic similarity are
   unaffected, and the endpoints fall back automatically.
 
@@ -410,6 +409,17 @@ make build   # embeds it
 Playback uses a single `<audio>` element with `navigator.mediaSession`
 (hardware media keys, lock screen), scrobbling at start and at 50%/240 s, and a
 quality selector that switches between direct play and Opus transcode.
+
+## License
+
+Soncore is licensed under the **GNU Affero General Public License v3.0**
+(AGPL-3.0). You can run it, modify it and self-host it freely; if you run a
+modified version as a network service, you must offer those users its source.
+See [LICENSE](LICENSE).
+
+The CLAP model files are not part of the AGPL source: they are Apache-2.0 data
+published by LAION (ONNX conversion by Xenova) and are downloaded at install
+time, not redistributed here.
 
 ## Documentation
 
