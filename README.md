@@ -12,7 +12,9 @@ semantic audio embedding — then uses what you play to build similar-track radi
 and playlists that maintain themselves. Works with Symfonium, Feishin and any
 Subsonic client.
 
-![Soncore home](docs/assets/home.jpg)
+<p align="center">
+  <img src="docs/assets/screens/home.jpg" alt="Soncore home: a prompt for what to hear, self-maintaining For You shelves, and a continue-listening card" width="100%">
+</p>
 
 ## Highlights
 
@@ -31,6 +33,31 @@ Subsonic client.
 - **Multi-user.** Separate histories, recommendations and Last.fm scrobbling
   per account.
 - **OpenSubsonic 1.16.1.** JSON and XML, token/legacy/API-key/basic auth.
+
+## A look inside
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/assets/screens/now-playing.jpg" alt="Now playing with synced lyrics" width="100%"></td>
+    <td width="50%"><img src="docs/assets/screens/acoustic-map.jpg" alt="Acoustic map of the library with a track and its nearest neighbours highlighted" width="100%"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/assets/screens/smart-mix.jpg" alt="Smart mix editor with harmonic ordering and per-transition key and tempo" width="100%"></td>
+    <td><img src="docs/assets/screens/track.jpg" alt="Track analysis: tempo, key, loudness, similarity components and nearest neighbours" width="100%"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/assets/screens/playlists.jpg" alt="Playlists with composed 2x2 covers" width="100%"></td>
+    <td><img src="docs/assets/screens/library.jpg" alt="Library album grid" width="100%"></td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="docs/assets/screens/mobile-home.jpg" alt="Soncore on a phone: home" width="24%">
+  &nbsp;&nbsp;
+  <img src="docs/assets/screens/mobile-now-playing.jpg" alt="Soncore on a phone: now playing with lyrics" width="24%">
+  &nbsp;&nbsp;
+  <img src="docs/assets/screens/mobile-library.jpg" alt="Soncore on a phone: library" width="24%">
+</p>
 
 ## Install
 
