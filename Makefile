@@ -12,6 +12,7 @@ CARGO    ?= cargo
 RUST_DIR := rust/soncore_dsp
 GO_SRCS  := $(shell find cmd internal -name '*.go' 2>/dev/null)
 SQL_SRCS := $(shell find internal/db/migrations -name '*.sql' 2>/dev/null)
+WEB_DIST := $(shell find internal/webui/dist -type f 2>/dev/null)
 LDFLAGS  := -s -w
 
 .PHONY: all build build-dsp build-embed dsp dsp-embed rust rust-test rust-test-embed test test-dsp vet fmt check check-dsp logo web run clean
@@ -20,7 +21,7 @@ all: build
 
 build: $(BIN)
 
-$(BIN): $(GO_SRCS) $(SQL_SRCS) go.mod
+$(BIN): $(GO_SRCS) $(SQL_SRCS) $(WEB_DIST) go.mod
 	@mkdir -p bin
 	$(GO) build -trimpath -ldflags "$(LDFLAGS) -X main.buildFeatures=stub" -o $(BIN) ./cmd/soncore
 
