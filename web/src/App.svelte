@@ -117,16 +117,35 @@
   // heading after each navigation so keyboard and screen-reader users land on
   // the new content instead of a removed element.
   $effect(() => {
+    // Re-run on every navigation.
     const path = router.path
     const search = router.search
     setPageTitle('')
-    const raf = requestAnimationFrame(() => {
-      main?.scrollTo({ top: 0 })
-      document.getElementById('page-title')?.focus({ preventScroll: true })
-      void path
-      void search
-    })
-    return () => cancelAnimationFrame(raf)
+    main?.scrollTo({ top: 0 })
+
+    // Detail pages render their heading after their data arrives, so focus
+    // the page title when it appears instead of racing the fetch.
+    let cancelled = false
+    let timer: ReturnType<typeof setTimeout> | null = null
+    let attempts = 0
+    const focusTitle = () => {
+      if (cancelled) return
+      const heading = document.getElementById('page-title')
+      if (heading) {
+        heading.focus({ preventScroll: true })
+        return
+      }
+      if (attempts++ < 40) timer = setTimeout(focusTitle, 50)
+    }
+    const raf = requestAnimationFrame(focusTitle)
+    void path
+    void search
+
+    return () => {
+      cancelled = true
+      cancelAnimationFrame(raf)
+      if (timer) clearTimeout(timer)
+    }
   })
 
   $effect(() => {
