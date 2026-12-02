@@ -142,7 +142,7 @@ func (h *Handler) getMusicDirectory(w http.ResponseWriter, r *http.Request, _ *a
 			h.fail(w, r, err)
 			return
 		}
-		dir := &Directory{ID: album.ID, Name: album.Name, Parent: album.ArtistID}
+		dir := &Directory{ID: album.ID, Name: album.Name, Title: album.Name, Parent: album.ArtistID, IsDir: true}
 		for _, t := range tracks {
 			dir.Children = append(dir.Children, toChild(t))
 		}
@@ -165,7 +165,7 @@ func (h *Handler) getMusicDirectory(w http.ResponseWriter, r *http.Request, _ *a
 		h.fail(w, r, err)
 		return
 	}
-	dir := &Directory{ID: artist.ID, Name: artist.Name, Parent: "1"}
+	dir := &Directory{ID: artist.ID, Name: artist.Name, Title: artist.Name, Parent: "1", IsDir: true}
 	for _, a := range albums {
 		dir.Children = append(dir.Children, Child{
 			ID:       a.ID,
