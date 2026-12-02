@@ -145,8 +145,8 @@ Full guide: `docs/` in the repository.
 - **Can two people use it?** Yes, accounts have their own history, playlists
   and scrobbling. Shared taste playlists are on the backlog.
 - **Docker?** Not the primary target; one binary plus systemd is the design.
-- **Is it open source?** [LICENSE DECISION PENDING — recommended: AGPL-3.0 to
-  match the ecosystem, or MIT for adoption.]
+- **Is it open source?** Yes — AGPL-3.0. Self-host and modify freely; a hosted
+  modified version has to publish its changes.
 
 ### 2.9 Footer
 
@@ -183,8 +183,7 @@ theme, 1440px wide, PNG, no browser chrome.
 
 ## 6. Open decisions
 
-1. **License** — AGPL-3.0 (ecosystem default, protects the server) or MIT
-   (maximum adoption).
+1. **License** — decided: AGPL-3.0 (see `LICENSE`).
 2. **Domain** — `soncore.net` assumed for docs and the Last.fm callback.
 3. **Scope of the public demo** — read-only instance vs screenshots only.
 4. **Paid tier?** Not planned; state it explicitly if so.

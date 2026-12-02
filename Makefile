@@ -15,7 +15,7 @@ SQL_SRCS := $(shell find internal/db/migrations -name '*.sql' 2>/dev/null)
 WEB_DIST := $(shell find internal/webui/dist -type f 2>/dev/null)
 LDFLAGS  := -s -w
 
-.PHONY: all build build-dsp build-embed dsp dsp-embed rust rust-test rust-test-embed test test-dsp vet fmt check check-dsp logo web run clean
+.PHONY: all build build-dsp build-embed dsp dsp-embed rust rust-test rust-test-embed test test-dsp vet fmt check check-dsp logo models web run clean
 
 all: build
 
@@ -68,6 +68,11 @@ check: vet test rust-test
 
 # Full check once the compute plane is built.
 check-dsp: dsp vet test-dsp rust-test
+
+# Downloads the optional CLAP models (Apache-2.0, ~156 MB) into ./data/models,
+# pinned and checksum-verified. Not bundled with the source.
+models:
+	@scripts/fetch-models.sh
 
 # Regenerates the favicon/PWA icons from assets/logo.svg. Drop a new logo
 # there and run this (or `make web`).
