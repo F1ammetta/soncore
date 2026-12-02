@@ -246,7 +246,7 @@ func (l SimpleArtists) MarshalXML(enc *xml.Encoder, start xml.StartElement) erro
 type ArtistID3 struct {
 	ID             string     `json:"id" xml:"id,attr"`
 	Name           string     `json:"name" xml:"name,attr"`
-	AlbumCount     int        `json:"albumCount,omitempty" xml:"albumCount,attr,omitempty"`
+	AlbumCount     int        `json:"albumCount" xml:"albumCount,attr"`
 	CoverArt       string     `json:"coverArt,omitempty" xml:"coverArt,attr,omitempty"`
 	Starred        string     `json:"starred,omitempty" xml:"starred,attr,omitempty"`
 	ArtistImageURL string     `json:"artistImageUrl,omitempty" xml:"artistImageUrl,attr,omitempty"`
