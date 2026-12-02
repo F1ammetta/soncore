@@ -13,7 +13,10 @@ RUST_DIR := rust/soncore_dsp
 GO_SRCS  := $(shell find cmd internal -name '*.go' 2>/dev/null)
 SQL_SRCS := $(shell find internal/db/migrations -name '*.sql' 2>/dev/null)
 WEB_DIST := $(shell find internal/webui/dist -type f 2>/dev/null)
-VERSION  ?= 0.1.0
+# Local builds report the nearest release tag (with -dirty when the tree has
+# uncommitted changes). The release workflow overrides it with the exact tag,
+# so a `--version`/serverVersion never claims 0.1.0 while running 0.1.2.
+VERSION  ?= $(patsubst v%,%,$(shell git describe --tags --abbrev=0 2>/dev/null || echo 0.0.0-dev))$(shell git diff --quiet 2>/dev/null || echo -dirty)
 LDFLAGS  := -s -w -X soncore/internal/config.Version=$(VERSION)
 
 .PHONY: all build build-dsp build-embed dsp dsp-embed rust rust-test rust-test-embed test test-dsp vet fmt check check-dsp logo models notices bundle-check release web run clean
