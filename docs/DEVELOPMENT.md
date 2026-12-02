@@ -608,7 +608,7 @@ protected against update/deletion by a repository ruleset.
 Both legs are pinned to Ubuntu 24.04 so the tarballs share a glibc 2.39
 baseline; the workflow fails if the linked binary references a newer
 `GLIBC_*` symbol. `Dockerfile` and `compose.yml` build the same binary on
-Debian bookworm (glibc 2.36) for older hosts.
+Ubuntu 24.04; the image carries its own libc, so it runs on older hosts.
 
 ## How to work on the project
 
