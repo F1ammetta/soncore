@@ -21,10 +21,11 @@ apex over HTTPS.
 ## Editing
 
 - Copy: `docs/WEBSITE.md` is the source of truth; keep both in sync.
-- Logo: the master is `assets/logo.png` plus the `assets/logo.svg` wrapper
-  (edit the wrapper if you switch to a pure SVG mark). Replace them, run
+- Logo: the master is `assets/logo.png`; `assets/logo.svg` is only the wrapper
+  the rasteriser reads (it points at the PNG). Replace the PNG, run
   `make logo`, then redeploy: it refreshes the app icons, the site assets and
-  the OG image in one go.
+  the OG image in one go. Browsers never load the wrapper, because an
+  `<img src="*.svg">` cannot fetch external files.
 - Screenshots: not used yet; the hero mock is CSS so the page stays lightweight
   and self-contained. If real screenshots are added, put them under
   `site/assets/` and keep the total page weight small.
