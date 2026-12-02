@@ -187,12 +187,13 @@ func (h *Handler) getCoverArt(w http.ResponseWriter, r *http.Request, _ *auth.Pr
 // id carries a content hash, so a stale id is a 404 rather than yesterday's art
 // under a year-long cache.
 func (h *Handler) servePlaylistCover(w http.ResponseWriter, r *http.Request, id string, size int) {
-	// Accept both the bare id (`pl-<uuid>`, what Symfonium asks for) and an
-	// optional `-<hash>` suffix (used by the web UI as an immutable URL).
+	// Accept both the bare id (`pl-<id>`, what Symfonium asks for) and an
+	// optional `-<hash>` suffix (used by the web UI as an immutable URL). Ids
+	// contain no hyphen, so the first one starts the hash.
 	body := strings.TrimPrefix(id, "pl-")
 	playlistID, want := body, ""
-	if len(body) > 37 && body[36] == '-' {
-		playlistID, want = body[:36], body[37:]
+	if cut := strings.IndexByte(body, '-'); cut > 0 {
+		playlistID, want = body[:cut], body[cut+1:]
 	}
 
 	pl, tracks, err := h.DB.GetPlaylist(r.Context(), playlistID)
@@ -200,6 +201,24 @@ func (h *Handler) servePlaylistCover(w http.ResponseWriter, r *http.Request, id 
 		WriteError(w, r, ErrNotFound, "No cover art found", h.Cfg.DefaultFormat)
 		return
 	}
+
+	// A user-supplied cover wins over the composed collage.
+	if customHash, ok := h.Art.PlaylistCoverHash(playlistID); ok {
+		if want != "" && want != customHash {
+			WriteError(w, r, ErrNotFound, "Cover art changed", h.Cfg.DefaultFormat)
+			return
+		}
+		path, _, err := h.Art.PlaylistCoverFile(r.Context(), playlistID, customHash, size)
+		if err != nil {
+			h.Log.Warn("playlist cover", "playlist", playlistID, "err", err)
+			WriteError(w, r, ErrGeneric, "Cover art unavailable", h.Cfg.DefaultFormat)
+			return
+		}
+		h.serveArtFileCached(w, r, path, fmt.Sprintf(`"pl-%s-%d"`, customHash, size),
+			"public, max-age=31536000, immutable")
+		return
+	}
+
 	hash := playlistCoverHash(*pl)
 	if want != "" && hash != want {
 		WriteError(w, r, ErrNotFound, "Cover art changed", h.Cfg.DefaultFormat)

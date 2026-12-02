@@ -84,6 +84,7 @@ Subsonic token auth:
 | `GET /api/tracks/{id}/analysis` | Raw features, named components, neighbours |
 | `POST /api/tracks/{id}/reanalyze` | Re-queue one track |
 | `GET/POST /api/mixes`, `GET/PATCH/DELETE /api/mixes/{id}` | Smart mix CRUD |
+| `PUT/DELETE /api/playlists/{id}/cover` | Custom playlist cover (raw `image/*` body, owner or admin); without one a playlist shows the composed collage |
 | `POST/DELETE /api/mixes/{id}/publish` | Publish as a Subsonic playlist |
 | `POST /api/mixes/{id}/refresh` | Regenerate a published playlist |
 | `GET /api/history` | Recent plays with completion and skip |
