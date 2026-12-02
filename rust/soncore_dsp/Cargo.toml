@@ -1,0 +1,43 @@
+[package]
+name = "soncore_dsp"
+version = "0.1.0"
+edition = "2021"
+description = "Synchronous DSP kernels for Soncore (decoding, BPM, key, LUFS, spectral features)"
+license = "MIT"
+
+[lib]
+name = "soncore_dsp"
+# staticlib is what Go links via cgo. rlib keeps `cargo test` usable.
+crate-type = ["staticlib", "rlib"]
+
+[features]
+default = []
+# Embeddings need ONNX Runtime, which `ort` downloads at build time. Keeping it
+# optional means `cargo build`/`cargo test` still work offline and the default
+# staticlib stays small.
+embed = ["dep:ort", "dep:tokenizers"]
+
+[dependencies]
+symphonia = { version = "0.5", features = ["all"] }
+rustfft = "6"
+ebur128 = "0.1"
+ort = { version = "2.0.0-rc.15", default-features = false, features = [
+    "std",
+    "download-binaries",
+    "tls-native",
+], optional = true }
+# Pure-Rust tokenizer for CLAP's RoBERTa vocabulary. `fancy-regex` keeps it
+# free of the oniguruma C dependency.
+tokenizers = { version = "0.23", default-features = false, features = [
+    "fancy-regex",
+], optional = true }
+
+[build-dependencies]
+cbindgen = "0.27"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+# catch_unwind at the FFI boundary requires unwinding.
+panic = "unwind"
