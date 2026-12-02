@@ -1463,3 +1463,33 @@ and the old copy stayed behind. Over a few taste changes a user saw several
   user deletes those once.
 * The mapping is bounded by the number of possible keys (clusters, tags,
   presets, fresh/rediscover/repeat) and cascades with the user.
+
+---
+
+## ADR-052 — Cluster names are stable slots, the description moves to the reason
+
+**Status:** Accepted
+
+**Context.** Symfonium's importer treats playlists as duplicates by **name**
+(“skip an import when a local playlist already has the same name”), and the old
+cluster namer was content-derived: `Driving Uptempo` → `Pop & K-Pop` →
+`Hip-Hop & Pop` as taste moved. Each rename could be imported as a new
+playlist while the previous name stayed behind; only the newest copy carried
+`readonly`, because it was the only one still backed by the server's current
+row. The user saw several temporal copies of the same mix.
+
+**Decision.** Cluster playlists keep the slot name `For You · Mix 1..N` for as
+long as the slot exists. The descriptive label (genre / artist / tag pair /
+mood) and the artists the mix was built around move into the reason line, which
+is free to change every refresh. Genre anchors and semantic presets keep their
+tag/prompt names, which are already stable. Together with ADR-051's remembered
+ids, a key can change contents, disappear and return without producing a new
+playlist in a name-keyed client.
+
+**Consequences.**
+
+* Mix lists are less descriptive at a glance; the reason line carries the
+  content ("K-Pop & Pop. Built around IVE and NMIXX…").
+* Copies imported before this change are client-local and are not removed by
+  the server; the user deletes them once.
+* Clients that match by id are unaffected by the rename.

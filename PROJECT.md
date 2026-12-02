@@ -763,10 +763,12 @@ clusters with listening history:
   artist graph; tracks by artists you play together get up to +0.18 prior.
 * **Shape.** Cluster playlists are reshaped into an energy arc (peak ~65 %) with
   swaps that must also keep the transition cost down.
-* **Naming uses the tracks actually in the playlist**: a genre covering ≥25 %,
-  else an artist covering ≥20 %, else two tags together in canonical order
-  (`Pop & K-Pop`), else a tempo/energy label. Names a genre anchor will claim
-  are reserved, and the mood fallback is numbered only when it must be.
+* **Cluster names are stable slots** (`For You · Mix 1`…`Mix 3`): clients match
+  imported playlists by name, so a descriptive rename would create a copy. The
+  descriptor (genre/artist/mood) and the seed artists are in the reason. Genre
+  anchors and presets keep their tag/prompt names, which are stable by nature,
+  and generated playlist ids are remembered per key even across deletion
+  (ADR-051).
 * **Every playlist explains itself.** A one-sentence reason is stored in the
   playlist comment (visible in Symfonium) and in `/api/recommendations`
   ("Because you played IVE — this sits right next to it.").

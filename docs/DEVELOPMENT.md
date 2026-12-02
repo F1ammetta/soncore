@@ -514,8 +514,10 @@ profile sending `u=test&p=test`, not from the account being tested.
   dedupe, thresholds). The return used to mint a new random playlist id, so
   clients imported another copy each time. `recommendation_playlist_ids` now
   remembers the id per `(user, kind, key)` even across deletion, falling back to
-  a deterministic UUIDv5 for keys never seen. Tests cover delete/recreate and
-  legacy random ids.
+  a deterministic UUIDv5 for keys never seen. Cluster names are now stable slots
+  (`For You · Mix 1`…), because Symfonium's duplicate check is name-based; the
+  descriptive label moved to the reason. Tests cover delete/recreate and legacy
+  random ids.
 
 ### Done: cover art fallback and Last.fm scrobbling
 
