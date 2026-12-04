@@ -158,9 +158,15 @@ func (c *Client) GetToken(ctx context.Context) (string, error) {
 	return token, nil
 }
 
-// AuthURL is the page the user must visit to approve the token.
-func AuthURL(apiKey, token string) string {
-	return "https://www.last.fm/api/auth/?api_key=" + url.QueryEscape(apiKey) + "&token=" + url.QueryEscape(token)
+// AuthURL is the page the user must visit to approve the token. callback is
+// optional; Last.fm otherwise uses the callback registered on the API account.
+func AuthURL(apiKey, token, callback string) string {
+	u := "https://www.last.fm/api/auth/?api_key=" + url.QueryEscape(apiKey) +
+		"&token=" + url.QueryEscape(token)
+	if callback != "" {
+		u += "&cb=" + url.QueryEscape(callback)
+	}
+	return u
 }
 
 // GetSession exchanges an approved token for a session key and username.

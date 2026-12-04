@@ -127,7 +127,7 @@ func TestConnectAndScrobble(t *testing.T) {
 	svc, d, _ := newTestService(t, srv.URL)
 	ctx := context.Background()
 
-	link, err := svc.ConnectURL(ctx, "u1")
+	link, err := svc.ConnectURL(ctx, "u1", "https://example.test/api/scrobblers/lastfm/callback")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +164,7 @@ func TestScrobbleRetriesOnTransientError(t *testing.T) {
 	svc, d, _ := newTestService(t, srv.URL)
 	ctx := context.Background()
 
-	if _, err := svc.ConnectURL(ctx, "u1"); err != nil {
+	if _, err := svc.ConnectURL(ctx, "u1", "https://example.test/api/scrobblers/lastfm/callback"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := svc.CompleteConnect(ctx, "tok-123"); err != nil {
@@ -190,7 +190,7 @@ func TestCallbackTokenIsSingleUse(t *testing.T) {
 	svc, _, _ := newTestService(t, srv.URL)
 	ctx := context.Background()
 
-	if _, err := svc.ConnectURL(ctx, "u1"); err != nil {
+	if _, err := svc.ConnectURL(ctx, "u1", "https://example.test/api/scrobblers/lastfm/callback"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := svc.CompleteConnect(ctx, "tok-123"); err != nil {

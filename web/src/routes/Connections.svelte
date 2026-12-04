@@ -7,7 +7,6 @@
   let error = $state<string | null>(null)
   let busy = $state(false)
   let linkToken = $state('')
-  let awaitingToken = $state(false)
 
   // The callback redirects here with ?lastfm=connected|error.
   const params = new URLSearchParams(typeof location === 'undefined' ? '' : location.search)
@@ -39,9 +38,9 @@
     error = null
     try {
       const { url } = await api.connectLastFM()
-      // Approve in a new tab so this page stays put for the token fallback.
-      window.open(url, '_blank', 'noopener')
-      awaitingToken = true
+      // Same-tab redirect: Last.fm returns to the server callback, which
+      // completes the link and redirects back here with ?lastfm=connected.
+      window.location.assign(url)
     } catch (err) {
       error = err instanceof Error ? err.message : 'could not start the Last.fm login'
     } finally {
@@ -56,7 +55,6 @@
     try {
       const { username } = await api.completeLastFM(linkToken.trim())
       linkToken = ''
-      awaitingToken = false
       notice = `Last.fm connected as ${username}.`
       await load()
     } catch (err) {
@@ -137,26 +135,36 @@
           {/if}
         {/if}
       </div>
-      {#if !lastfm.connected && lastfm.configured && awaitingToken}
-        <div class="mt-3 border-t border-line/60 pt-2">
-          <p class="text-[11px] text-ink-faint">
-            Approve Soncore on last.fm, then paste the address the browser landed on
-            (or just the <span class="font-mono">token=…</span> value) here.
+      {#if !lastfm.connected && lastfm.configured}
+        <p class="mt-3 border-t border-line/60 pt-2 text-[11px] text-ink-faint">
+          Connect opens Last.fm in this tab and returns here when you approve access.
+        </p>
+        <details class="mt-1 text-[11px] text-ink-faint">
+          <summary class="cursor-pointer select-none text-ink-dim hover:text-ink">
+            Redirect not returning? Use a token instead
+          </summary>
+          <p class="mt-2">
+            Only needed when Last.fm is configured to return to a different
+            callback. Approve Soncore on Last.fm, then paste the address the
+            browser landed on (or just the <span class="font-mono">token=…</span>
+            value) here.
           </p>
           <div class="mt-2 flex gap-2">
             <input
               bind:value={linkToken}
               placeholder="https://…/callback?token=… or the token"
+              autocomplete="off"
+              spellcheck="false"
               class="min-w-0 flex-1 rounded-lg border border-line bg-surface-0 px-3 py-1.5 font-mono text-xs text-ink outline-none focus:border-accent/60"
             />
             <button
               type="button"
               onclick={finishWithToken}
               disabled={busy || !linkToken.trim()}
-              class="rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-surface-0 disabled:opacity-40"
+              class="rounded-lg border border-line px-3 py-1.5 text-xs text-ink-dim hover:border-accent/40 hover:text-accent disabled:opacity-40"
             >Finish</button>
           </div>
-        </div>
+        </details>
       {/if}
       {#if lastfm.connected}
         <p class="mt-3 border-t border-line/60 pt-2 text-[11px] text-ink-faint">

@@ -56,6 +56,11 @@ type Config struct {
 	// TrustProxy enables X-Forwarded-* / X-Real-IP handling.
 	TrustProxy bool
 
+	// PublicURL is the external base URL (for example https://music.example).
+	// It is used for Last.fm callbacks and other links that leave the server.
+	// Empty derives the URL from the incoming request.
+	PublicURL string
+
 	// AllowInsecureLegacy permits the plaintext Subsonic `p=` parameter over
 	// cleartext HTTP. Only enable for local debugging.
 	AllowInsecureLegacy bool
@@ -147,6 +152,7 @@ func Load() (*Config, error) {
 		DBPath:              filepath.Join(absData, "soncore.db"),
 		CacheDir:            filepath.Join(absData, "cache"),
 		TrustProxy:          envBool("SONCORE_TRUST_PROXY", false),
+		PublicURL:           strings.TrimRight(env("SONCORE_PUBLIC_URL", ""), "/"),
 		AllowInsecureLegacy: envBool("SONCORE_ALLOW_INSECURE_LEGACY", false),
 		DefaultFormat:       strings.ToLower(env("SONCORE_DEFAULT_FORMAT", "json")),
 		ScanInterval:        envDuration("SONCORE_SCAN_INTERVAL", 6*time.Hour),

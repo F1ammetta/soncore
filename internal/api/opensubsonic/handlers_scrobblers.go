@@ -41,13 +41,38 @@ func (h *Handler) apiScrobblerConnect(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	link, err := h.Scrobbler.ConnectURL(r.Context(), userID(r.Context()))
+	link, err := h.Scrobbler.ConnectURL(r.Context(), userID(r.Context()), h.lastFMCallbackURL(r))
 	if err != nil {
 		h.Log.Warn("last.fm connect", "err", err)
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "could not reach last.fm"})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"url": link})
+}
+
+// lastFMCallbackURL builds the absolute callback Last.fm should return to.
+// SONCORE_PUBLIC_URL wins; otherwise derive it from the request (and the
+// proxy headers when trusted). Passing `cb` makes the redirect work even when
+// the API account's registered callback points somewhere else.
+func (h *Handler) lastFMCallbackURL(r *http.Request) string {
+	base := h.Cfg.PublicURL
+	if base == "" {
+		scheme := "http"
+		if r.TLS != nil {
+			scheme = "https"
+		}
+		host := r.Host
+		if h.Cfg.TrustProxy {
+			if proto := r.Header.Get("X-Forwarded-Proto"); proto != "" {
+				scheme = strings.TrimSpace(strings.Split(proto, ",")[0])
+			}
+			if forwarded := r.Header.Get("X-Forwarded-Host"); forwarded != "" {
+				host = strings.TrimSpace(strings.Split(forwarded, ",")[0])
+			}
+		}
+		base = scheme + "://" + host
+	}
+	return strings.TrimRight(base, "/") + "/api/scrobblers/lastfm/callback"
 }
 
 // apiScrobblerCallback completes the flow. It is unauthenticated by design:

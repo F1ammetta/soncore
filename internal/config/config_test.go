@@ -17,6 +17,7 @@ func TestLoadDefaultsAndKey(t *testing.T) {
 	t.Setenv("SONCORE_MUSIC_DIR", dir)
 	t.Setenv("SONCORE_SECRET_KEY", base64.StdEncoding.EncodeToString(key))
 	t.Setenv("SONCORE_DEFAULT_FORMAT", "")
+	t.Setenv("SONCORE_PUBLIC_URL", "https://music.example/")
 
 	cfg, err := Load()
 	if err != nil {
@@ -33,6 +34,9 @@ func TestLoadDefaultsAndKey(t *testing.T) {
 	}
 	if cfg.ScanWorkers < 1 {
 		t.Fatalf("workers = %d", cfg.ScanWorkers)
+	}
+	if cfg.PublicURL != "https://music.example" {
+		t.Fatalf("public url = %q", cfg.PublicURL)
 	}
 }
 

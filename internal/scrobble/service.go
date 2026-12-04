@@ -52,8 +52,10 @@ func (s *Service) Status(ctx context.Context, userID string) (connected bool, us
 }
 
 // ConnectURL starts the auth flow: a token is tied to the user, because the
-// browser comes back from last.fm without our SameSite=Strict cookie.
-func (s *Service) ConnectURL(ctx context.Context, userID string) (string, error) {
+// browser comes back from last.fm without our SameSite=Strict cookie. callback
+// is the absolute URL Last.fm should return to; empty uses the API account's
+// registered callback.
+func (s *Service) ConnectURL(ctx context.Context, userID, callback string) (string, error) {
 	token, err := s.Client.GetToken(ctx)
 	if err != nil {
 		return "", err
@@ -61,7 +63,7 @@ func (s *Service) ConnectURL(ctx context.Context, userID string) (string, error)
 	if err := s.DB.CreateScrobblerAuthToken(ctx, token, userID); err != nil {
 		return "", err
 	}
-	return AuthURL(s.Client.APIKey, token), nil
+	return AuthURL(s.Client.APIKey, token, callback), nil
 }
 
 // CompleteConnect exchanges the approved token for a session key.
