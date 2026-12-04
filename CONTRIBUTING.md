@@ -14,6 +14,28 @@ Thanks for taking the time. This project is deliberately small in surface area
   [docs/DECISIONS.md](docs/DECISIONS.md); check
   [THIRD_PARTY.md](THIRD_PARTY.md) for the ones already in use.
 
+## Branch model
+
+`main` is the release branch: tagged, protected, and only merged from
+`develop` (or a hotfix). `develop` is the integration branch and stays as close
+to `main` as possible.
+
+- **Day-to-day work commits to `develop`.** Use a short-lived topic branch
+  (`feat/...`, `fix/...`, `docs/...`) only when a change is large or risky
+  enough to isolate; merge it back into `develop`.
+- Keep `develop` within about one release or one week of `main`. Do not let a
+  topic branch live for weeks; merge early or split it.
+- Release or coherent milestone: merge `develop` into `main`, bump the version
+  references, run the full checks, then tag `main`.
+- Hotfix: branch from `main`, PR into `main`, then merge `main` back into
+  `develop` so the fix is not lost.
+- Never tag `develop`, never force-push `main`/`develop`, and do not use a
+  second long-lived branch per subsystem.
+
+The release script only runs from a clean `main`; that is deliberate. See
+[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#branch-model) for the release
+sequence.
+
 ## Development
 
 Requirements: Go 1.26+, `gcc`/`cgo`, `ffmpeg`/`ffprobe`, Rust stable for the

@@ -337,3 +337,55 @@ the components, so every coordinate moves after a scan.
 (acoustic vs embedding), how to animate a rebuild without destroying spatial
 memory, and whether the projection should be shared across users (it is
 library-wide, not per-user).
+
+---
+
+## B-11. Sidebar and visual refresh for the web UI
+
+**Goal.** Make the desktop shell feel like a music client rather than an admin
+panel with a list of links.
+
+**Why.** The sidebar is functional but flat: eleven equal-weight links, limited
+grouping, and a small icon rail that does not carry much hierarchy. The mobile
+More sheet and player dock are stronger than the desktop chrome.
+
+**Scope, when scheduled:**
+
+* group links into library, discovery and system sections;
+* strengthen the active state, spacing and type scale;
+* move admin-only users/connections behind a secondary group;
+* review the 56 px rail versus a labelled compact mode;
+* audit empty states, density and focus states at the same time.
+
+**Not scheduled.** This is visual debt, not a correctness issue. See
+`docs/WEBUI.md#known-ui-debt-not-scheduled`.
+
+---
+
+## B-12. Client-side playlist discovery and the own-client question
+
+**Problem.** OpenSubsonic is pull-only. The server regenerates playlists in
+place with stable ids, but a client that caches `getPlaylists` may not show a
+**new** playlist until it refreshes the list or restarts. Symfonium, the
+reference client, syncs its playlist list on open; in our testing a restart is
+sometimes needed for a new entry. The server cannot push an event.
+
+**What we can do server-side.** Stable ids, `changed`/`validUntil` hints,
+content-addressed covers, a web UI that fetches fresh state, and clear
+documentation (`docs/CLIENT-QUIRKS.md`). Changing playlist ids to force a
+refresh is not acceptable: it duplicates playlists and breaks bookmarks.
+
+**Options considered.**
+
+1. **Document and live with it.** Current choice. Clients remain independent;
+   mature clients keep improving.
+2. **Client-specific integration.** Not viable across every Subsonic client.
+3. **First-party mobile client.** Solves push/background sync and playlist
+   discovery, but duplicates Symfonium, fragments the ecosystem, locks users
+   into our client for server features, and adds a second UI/release pipeline.
+   Not planned while the server can stay a good OpenSubsonic citizen.
+
+**Revisit if** OpenSubsonic gains server push/deep-link support, a major client
+exposes a usable playlist-sync hook, or playlist discovery becomes the main
+adoption blocker. Until then, the web UI is the canonical place to see the
+current generated set.
