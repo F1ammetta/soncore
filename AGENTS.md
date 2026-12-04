@@ -274,9 +274,24 @@ Update the right document when behaviour changes:
 | Runtime design, data flow, invariants | `docs/ARCHITECTURE.md` |
 | Deferred ideas, designs, known gaps | `docs/BACKLOG.md` |
 | Web UI design | `docs/WEBUI.md` |
+| Client-side limitations and workarounds | `docs/CLIENT-QUIRKS.md` |
 | Contributor/agent rules | this file |
 
 Do not silently change an ADR; add a new one that supersedes it.
+
+## Branching
+
+`main` is the release branch. `develop` is the integration branch.
+
+* Day-to-day work commits to `develop`; use a short-lived topic branch only
+  for large or risky changes, then merge it back into `develop`.
+* Keep `develop` within about one release or one week of `main`; merge `main`
+  into `develop` after a release or hotfix.
+* Merge `develop` into `main` for a release or coherent milestone, bump the
+  version references on `main`, then tag from `main`.
+* Hotfixes branch from `main`, merge to `main`, then merge `main` back into
+  `develop`.
+* Never tag `develop`; never force-push `main` or `develop`.
 
 ## Current work queue
 
@@ -341,6 +356,11 @@ Smaller follow-ups that are *not* blocking:
 * **Bump `db.AnalyzerVersion` whenever a descriptor is added or its meaning
   changes.** Otherwise existing rows keep NULLs forever, because the backfill
   only looks for tracks with no row at all.
+* **OpenSubsonic has no server push.** A newly generated playlist may not appear
+  in a client until that client refreshes its playlist list or restarts;
+  existing playlist contents are rewritten in place. This is client-side (see
+  `docs/CLIENT-QUIRKS.md`). Do not churn playlist ids to force a refresh — it
+  duplicates playlists and breaks bookmarks.
 * **Ids are part of the API contract but not of the wire format.** They are
   prefixed and hyphen-free (see golden rule 10). A rescan derives the same id
   from the same file path, so never "fix" an id by hand: change the key, not

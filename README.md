@@ -102,6 +102,20 @@ Full guide: [docs/INSTALL.md](docs/INSTALL.md). Environment reference:
 Subsonic/OpenSubsonic client work. The Svelte UI is embedded in the binary, so
 the browser is a first-class client too.
 
+### Known client quirks
+
+Subsonic is pull-only: the server cannot push a “playlist created” event.
+Existing playlists are rewritten in place, but a **new** playlist may not appear
+in a client until that client refreshes its playlist list or restarts. This is
+client-side behaviour (Symfonium included), not a server bug; the embedded web
+UI shows new playlists immediately.
+
+Opus, APE and WavPack files are indexed and streamed, but the current Rust
+decoder does not analyse them, so they are absent from similarity and the
+acoustic map until the ffmpeg fallback lands. Completion/skip telemetry also
+depends on what the client reports. Details and workarounds:
+[docs/CLIENT-QUIRKS.md](docs/CLIENT-QUIRKS.md).
+
 ## Documentation
 
 | | |
@@ -113,6 +127,7 @@ the browser is a first-class client too.
 | [Development](docs/DEVELOPMENT.md) | milestones, verification, next steps |
 | [Decisions](docs/DECISIONS.md) | architecture decision records |
 | [Web UI](docs/WEBUI.md) | design and implemented pages |
+| [Client quirks](docs/CLIENT-QUIRKS.md) | playlist sync, formats, scrobbles |
 | [Backlog](docs/BACKLOG.md) | deferred work |
 | [PROJECT.md](PROJECT.md) | the complete project in one document |
 
@@ -125,7 +140,10 @@ including the acoustic map. Remaining work is polish and the roadmap in
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Commits are signed off under the DCO.
+Day-to-day work lands on the `develop` integration branch; `main` is the
+release branch. Short-lived topic branches are optional for isolated work;
+`develop` is merged into `main` for a release or a coherent milestone. See
+[CONTRIBUTING.md](CONTRIBUTING.md). Commits are signed off under the DCO.
 
 ## License
 

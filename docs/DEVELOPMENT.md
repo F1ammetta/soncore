@@ -612,9 +612,11 @@ profile sending `u=test&p=test`, not from the account being tested.
 make release VERSION=0.1.0
 ```
 
-This requires a clean `main` that matches `origin/main`, with
-`site/index.html` (`softwareVersion`) and `AGENTS.md` (`Current state`) already
-updated to the release version; it tags the version and pushes the tag. The Release workflow then builds DSP+embeddings binaries on
+First merge `develop` into `main` (or open a `develop` → `main` PR) and bump
+the version references on `main`. This requires a clean `main` that matches
+`origin/main`, with `site/index.html` (`softwareVersion`) and `AGENTS.md`
+(`Current state`) already updated to the release version; it tags the version
+and pushes the tag. The Release workflow then builds DSP+embeddings binaries on
 native amd64 and arm64 runners, packages each with the licence and third-party
 notices, generates `SHA256SUMS.txt`, and publishes the GitHub release. Tags are
 protected against update/deletion by a repository ruleset.
@@ -631,6 +633,24 @@ architecture on its native runner, then creates the manifest from the two
 digests.
 
 ## How to work on the project
+
+### Branch model
+
+`main` is the release branch; `develop` is the integration branch.
+
+- Day-to-day work commits to `develop`. Use a short-lived topic branch
+  (`feat/...`, `fix/...`, `docs/...`) only when a change needs isolation.
+- Keep `develop` within roughly one release or one week of `main`; merge
+  `main` into `develop` after a release or hotfix.
+- Merge `develop` into `main` for a release or a coherent milestone. The release
+  version bump happens on `main` through a small PR, then `scripts/release.sh`
+  tags it.
+- Hotfixes branch from `main`, merge to `main`, then merge `main` back into
+  `develop`.
+- Never tag `develop`, and never force-push `main` or `develop`.
+
+`main` remains the default branch and the only branch that publishes releases
+and container tags.
 
 ### Build and test
 

@@ -361,6 +361,30 @@ desktop and a compact card on phones; it never covers the map.
 PCA-2 is still a lossy shadow of an anisotropic 512-d space. Seeded UMAP,
 precomputed coordinates and projection versioning are tracked as B-10.
 
+### Known UI debt (not scheduled)
+
+The app is functional and consistent, but the desktop sidebar still reads as a
+flat list of eleven equal links. It works; it does not yet have the visual
+hierarchy of a mature music client.
+
+Not scheduled yet:
+
+- group the sidebar (library / discovery / system), strengthen the active state
+  and spacing, and reduce icon/label noise;
+- move rarely used admin links behind a secondary section;
+- decide whether the 56 px rail is the right compact mode or whether the mobile
+  More sheet should also exist as a desktop overflow;
+- a broader visual pass on density, type scale and empty states.
+
+This is design work, not a correctness bug. The mobile More sheet and the map
+labels were landed first because they unblocked navigation and comprehension.
+
+A first-party mobile client could solve the client-side playlist discovery
+problem, but it would fragment the client ecosystem, duplicate Symfonium, and
+lock users into our client to get server-only features. It is not planned; see
+[CLIENT-QUIRKS.md](CLIENT-QUIRKS.md#why-not-build-our-own-client) and BACKLOG
+B-12.
+
 ---
 
 ## 8. Non-functional requirements
