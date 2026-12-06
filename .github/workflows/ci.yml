@@ -27,6 +27,26 @@ jobs:
       # more, and apt-get update was the flakiest step in CI.
       - run: make vet
       - run: make test
+      - name: Race detector
+        run: go test -race ./...
+
+  go-dsp:
+    name: Go (linked compute plane)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust/soncore_dsp
+      - name: Build Rust staticlib
+        run: cargo build --release --manifest-path rust/soncore_dsp/Cargo.toml
+      - name: Go tests with the real FFI
+        run: make test-dsp
 
   rust:
     name: Rust
@@ -42,6 +62,8 @@ jobs:
       - run: cargo fmt --all --manifest-path rust/soncore_dsp/Cargo.toml -- --check
       - run: cargo clippy --manifest-path rust/soncore_dsp/Cargo.toml --all-targets -- -D warnings
       - run: cargo test --manifest-path rust/soncore_dsp/Cargo.toml
+      - name: Embedding feature
+        run: cargo test --features embed --manifest-path rust/soncore_dsp/Cargo.toml
 
   web:
     name: Web

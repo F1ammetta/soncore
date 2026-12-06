@@ -725,6 +725,49 @@ The next start's backfill re-queues everything.
 
 ---
 
+## Security and robustness hardening (2026-12-06)
+
+The v0.1.7 architecture audit produced a set of fixes that are now in the tree:
+
+* Playlist update/delete is ownership-checked; stars and ratings are per-user
+  (`user_annotations`), with the legacy global columns attributed to the first
+  admin at migration time.
+* Web login has a per-IP/username limiter plus a two-slot Argon2 semaphore.
+  Session tokens carry `session_version`, so a password change (or disabling an
+  account) revokes outstanding cookies.
+* The database and WAL sidecars are forced to `0600`; the process umask is
+  `0077`.
+* Analysis backfill runs after every scan and every two minutes; permanent
+  decode failures are recorded as skips instead of being retried forever.
+* The scanner refuses to prune when the music root yields no files or loses
+  more than 80 % of the library (`SONCORE_ALLOW_MASS_DELETE=true` overrides).
+* `maxBitRate` is honoured for same-format streams, transcodes are capped at
+  two concurrent ffmpeg processes, and cover sizes are snapped to a fixed set.
+* `indexBasedQueue` is implemented rather than advertised, `now_playing` keeps
+  one row per user, and album art revalidates instead of being immutable.
+* Recommendations no longer delete existing playlists when generation is
+  empty, and fall back to acoustic vectors when CLAP embeddings are absent.
+* `/api/explore` answers cache hits before loading vectors and serialises
+  projection work; MMR precomputes its penalty instead of recomputing it.
+
+### Known limitations after this pass
+
+These are documented as backlog items rather than silently fixed halfway:
+
+1. **Full-library vector loads remain in vibe and saved-mix generation.** The
+   MMR pool, clustering input and explore projection are bounded now, but
+   `vibe.Search` and the prompt-less `generateMix` path still deserialize every
+   vector before ranking. A 100k-track install needs the `sqlite-vec` candidate
+   retrieval in [B-13](BACKLOG.md#b-13-bounded-vector-retrieval-for-vibe-and-saved-mixes).
+2. **Repeat listens inside 30 minutes still merge.** Duplicate client reports
+   are suppressed, but a track genuinely played twice inside the merge window
+   counts once. Splitting them safely needs a per-listen session key from
+   clients; see [B-14](BACKLOG.md#b-14-per-listen-session-keys-for-scrobble-deduplication).
+3. **Play counters remain library-wide.** Stars, ratings, taste and
+   `getTopSongs` are per user; `tracks.play_count`/`skip_count` and
+   `sort=plays` are still aggregate. The per-user projection is
+   [B-15](BACKLOG.md#b-15-per-user-play-counters).
+
 ## Backlog
 
 Work that is designed but deliberately not scheduled lives in

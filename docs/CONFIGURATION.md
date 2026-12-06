@@ -15,6 +15,7 @@ without a config file. See [deploy/soncore.env.example](../deploy/soncore.env.ex
 | `SONCORE_SCAN_ON_START` | `true` | Initial library scan |
 | `SONCORE_SCAN_INTERVAL` | `1m` | Periodic quick scan (`0` disables; Navidrome-like 1m default) |
 | `SONCORE_SCAN_WORKERS` | `NumCPU/2` | Metadata parse concurrency |
+| `SONCORE_ALLOW_MASS_DELETE` | `false` | Allow a scan to prune when the music root yields no files or loses >80% of the library (unmounted-drive guard) |
 | `SONCORE_ANALYZE_ON_START` | `true` | Backfill analysis at boot |
 | `SONCORE_ANALYZE_WORKERS` | `1` | DSP workers (keep small on low-power boxes) |
 | `SONCORE_LYRICS_PROVIDERS` | `lrclib,netease,qq` | Lyrics waterfall order; `none` = local only |

@@ -389,3 +389,72 @@ refresh is not acceptable: it duplicates playlists and breaks bookmarks.
 exposes a usable playlist-sync hook, or playlist discovery becomes the main
 adoption blocker. Until then, the web UI is the canonical place to see the
 current generated set.
+
+---
+
+## B-13. Bounded vector retrieval for vibe and saved mixes
+
+**Problem.** `vibe.Search` and the prompt-less `generateMix` path still call
+`AllTrackEmbeddings`/`AllTrackVectors` and build full-library maps before
+ranking. The 2026-12 audit fix capped the expensive parts — MMR candidates,
+clustering input, and explore projections — but the initial vector load is
+still O(N) memory per interactive request. At 2k tracks this is invisible; at
+100k it is hundreds of megabytes and a multi-second stall.
+
+**Current mitigation.** Deterministic clustering sample, `MaxCandidates` on
+MMR, cache-before-load and singleflight for `/api/explore`, and cancellation
+checks in the outer loops.
+
+**Proposed fix.** Resolve lexical/metadata matches first, use `sqlite-vec` kNN
+to produce a bounded candidate id set, then fetch vectors only for those ids
+(`WHERE track_id IN (...)`). Saved mixes should share the same bounded
+retrieval path instead of rebuilding the pool from the whole library.
+
+**Revisit if** the reference library grows past ~10k tracks, or a vibe query
+starts taking more than a second on the N150.
+
+---
+
+## B-14. Per-listen session keys for scrobble deduplication
+
+**Problem.** `RecordScrobbleCounted` merges reports for the same user+track
+inside a 30-minute window. That is correct for duplicate client reports (a
+Subsonic scrobble plus an OpenSubsonic stop), but a track genuinely played
+twice inside the window still produces one counted listen. The reverse mistake
+— splitting duplicate reports — would double-count, so the merge stays until
+clients can identify a listen explicitly.
+
+**Current mitigation.** Now-playing pings no longer count as plays, a
+skip→completion transition moves the counter, and `completion` is clamped to
+`[0,1]`.
+
+**Proposed fix.** Accept an optional per-listen session id on `scrobble` /
+`reportPlayback`, merge only when the id matches, and fall back to the current
+time window for clients that do not send one. The first-party player can send
+its `loadToken`; other clients degrade to today's behaviour.
+
+**Revisit if** repeat-listening signals become important for "On Repeat" or
+taste weighting, or a client starts sending a stable session id.
+
+---
+
+## B-15. Per-user play counters
+
+**Problem.** `tracks.play_count`, `skip_count`, and `last_played_at` are still
+library-wide columns. Stars, ratings, taste and `getTopSongs` are now per user,
+but library sorts (`sort=plays`) and the global counters remain aggregate. On a
+multi-user install one account's listening shapes another account's
+library-wide "most played" ordering.
+
+**Current mitigation.** `TrackTaste` reads `playback_events` per user,
+`getTopSongs` ranks by the caller's counted events, and stars/ratings live in
+`user_annotations`. The global counters are retained only for cheap
+library-wide stats.
+
+**Proposed fix.** Add a `user_track_stats` table (or a materialised per-user
+projection of `playback_events`) and scope the remaining play-count reads and
+sorts by `user_id`. Keep the global columns as an optional household dashboard
+aggregate, or drop them once no query depends on them.
+
+**Revisit if** a second regular user joins, or the Stats page grows per-user
+listening views.
