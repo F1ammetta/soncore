@@ -13,6 +13,9 @@ EnvironmentFile=/etc/soncore/soncore.env
 ExecStart=/usr/local/bin/soncore
 Restart=on-failure
 RestartSec=5s
+# An in-flight Rust analysis can run for up to the 600 s cap; systemd's
+# default 90 s would SIGKILL it and leave scan_state.scanning=1.
+TimeoutStopSec=600
 
 # The scanner shells out to ffmpeg/ffprobe, so keep a normal PATH.
 Environment=PATH=/usr/local/bin:/usr/bin:/bin

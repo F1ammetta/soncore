@@ -317,12 +317,15 @@ scanner OnIndexed(trackID, path)
 * Enqueue is deliberately lossy. A dropped job is not lost: the track has no
   feature row, so the next backfill picks it up. A scan therefore never blocks
   on analysis.
-* Backfill runs at boot (`SONCORE_ANALYZE_ON_START`) and can be triggered
-  manually; it walks `tracks LEFT JOIN track_audio_features` in batches.
+* Backfill runs at boot (`SONCORE_ANALYZE_ON_START`), after every scan, and on
+  a two-minute ticker; it walks `tracks LEFT JOIN track_audio_features` in
+  batches. The ticker is what recovers jobs the lossy queue dropped without a
+  process restart.
 * Two failure classes are distinguished:
-  * **Unsupported format** (e.g. Opus, which symphonia cannot decode) is
-    recorded as `analyzer = 'unsupported:<ext>'`. The row exists, so the track
-    leaves the backlog and is never retried forever.
+  * **Permanent input problems** (unsupported format such as Opus, a
+    non-UTF-8 path, or a file that decodes to no audio) are recorded as
+    `analyzer = 'unsupported…'`. The row exists, so the track leaves the
+    backlog and is never retried forever.
   * **Transient failure** (I/O, malformed file) writes nothing and is retried
     by a later backfill.
 * Staleness is handled in SQL: `trg_tracks_features_stale` deletes the feature

@@ -173,7 +173,11 @@ pub unsafe extern "C" fn soncore_analyze_track(path: *const c_char) -> *mut Sonc
     let path_str = match CStr::from_ptr(path).to_str() {
         Ok(s) => s.to_owned(),
         Err(_) => {
-            return Box::into_raw(Box::new(error_result("path is not valid UTF-8")));
+            // Permanent input problem: mark it unsupported so the analyzer
+            // records a skip instead of retrying the same file on every boot.
+            return Box::into_raw(Box::new(error_result(
+                "unsupported: path is not valid UTF-8",
+            )));
         }
     };
 
