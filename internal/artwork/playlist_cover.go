@@ -46,11 +46,25 @@ func (c *Cache) SetPlaylistCover(playlistID string, data []byte) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fmt.Errorf("create cover dir: %w", err)
 	}
-	tmp := c.playlistCoverSource(playlistID) + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+	// A per-upload temp file: two concurrent uploads for the same playlist
+	// used to share `<id>.tmp` and could rename each other's partial bytes.
+	tmp, err := os.CreateTemp(dir, playlistID+"-*.tmp")
+	if err != nil {
 		return fmt.Errorf("write cover: %w", err)
 	}
-	if err := os.Rename(tmp, c.playlistCoverSource(playlistID)); err != nil {
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return fmt.Errorf("write cover: %w", err)
+	}
+	if err := tmp.Close(); err != nil {
+		return fmt.Errorf("write cover: %w", err)
+	}
+	if err := os.Chmod(tmpName, 0o644); err != nil {
+		return fmt.Errorf("write cover: %w", err)
+	}
+	if err := os.Rename(tmpName, c.playlistCoverSource(playlistID)); err != nil {
 		return fmt.Errorf("store cover: %w", err)
 	}
 	return nil
@@ -76,15 +90,33 @@ func (c *Cache) PlaylistCoverFile(ctx context.Context, playlistID, hash string, 
 	if _, err := os.Stat(src); err != nil {
 		return "", false, nil
 	}
-	if size <= 0 || size > 1200 {
+	if size <= 0 {
 		size = 640
 	}
+	if size > 1200 {
+		size = 1200
+	}
 	dst := filepath.Join(c.dir, fmt.Sprintf("plc_%s_%d.jpg", hash, size))
+	unlock := c.lock(fmt.Sprintf("plc:%s:%d", hash, size))
+	defer unlock()
 	if st, err := os.Stat(dst); err == nil && st.Size() > 0 {
 		return dst, true, nil
 	}
-	if err := c.resizeSquare(ctx, src, dst, size); err != nil {
+	tmp, err := os.CreateTemp(c.dir, fmt.Sprintf("plc_%s_%d-*.jpg", hash, size))
+	if err != nil {
 		return "", true, err
+	}
+	tmpName := tmp.Name()
+	tmp.Close()
+	defer os.Remove(tmpName)
+	if err := c.resizeSquare(ctx, src, tmpName, size); err != nil {
+		return "", true, err
+	}
+	if st, err := os.Stat(tmpName); err != nil || st.Size() == 0 {
+		return "", true, fmt.Errorf("resize cover: ffmpeg produced no output")
+	}
+	if err := os.Rename(tmpName, dst); err != nil {
+		return "", true, fmt.Errorf("commit cover: %w", err)
 	}
 	return dst, true, nil
 }
@@ -92,7 +124,12 @@ func (c *Cache) PlaylistCoverFile(ctx context.Context, playlistID, hash string, 
 // resizeSquare scales to cover the square and crops the overflow, so a
 // rectangular upload still fills the tile instead of leaving bars.
 func (c *Cache) resizeSquare(ctx context.Context, src, dst string, size int) error {
-	cmd := exec.CommandContext(ctx, c.ffmpeg, "-y", "-v", "error", "-i", src,
+	if !c.acquireFFmpeg(ctx) {
+		return ctx.Err()
+	}
+	defer c.releaseFFmpeg()
+	cmd := exec.CommandContext(ctx, c.ffmpeg, "-threads", "1", "-filter_threads", "1",
+		"-y", "-v", "error", "-i", src,
 		"-vf", fmt.Sprintf("scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d",
 			size, size, size, size),
 		"-q:v", "3", dst)

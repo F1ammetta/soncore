@@ -104,7 +104,7 @@ func toChild(t db.Track) Child {
 		BitDepth:      t.BitDepth,
 		DisplayArtist: t.ArtistName,
 		Artists:       SimpleArtists{{ID: t.ArtistID, Name: t.ArtistName}},
-		AlbumArtists:  SimpleArtists{{ID: t.ArtistID, Name: t.ArtistName}},
+		AlbumArtists:  SimpleArtists{{ID: albumArtistID(t), Name: albumArtistName(t)}},
 	}
 	if c.DiscNumber == 0 {
 		c.DiscNumber = 1
@@ -113,6 +113,22 @@ func toChild(t db.Track) Child {
 		c.ReplayGain = &ReplayGain{TrackGain: *t.ReplayGainDB}
 	}
 	return c
+}
+
+// albumArtistID/Name fall back to the track artist for libraries that predate
+// the album_artist_id column or files with no album-artist tag.
+func albumArtistID(t db.Track) string {
+	if t.AlbumArtistID != "" {
+		return t.AlbumArtistID
+	}
+	return t.ArtistID
+}
+
+func albumArtistName(t db.Track) string {
+	if t.AlbumArtistName != "" {
+		return t.AlbumArtistName
+	}
+	return t.ArtistName
 }
 
 // coverArtID returns the id clients should request. An explicit cached cover
