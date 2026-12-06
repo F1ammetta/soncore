@@ -25,13 +25,13 @@ func (h *Handler) getPlaylists(w http.ResponseWriter, r *http.Request, p *auth.P
 	Write(w, r, env, h.Cfg.DefaultFormat)
 }
 
-func (h *Handler) getPlaylist(w http.ResponseWriter, r *http.Request, _ *auth.Principal, q params) {
+func (h *Handler) getPlaylist(w http.ResponseWriter, r *http.Request, p *auth.Principal, q params) {
 	id := q.str("id", "")
 	if id == "" {
 		WriteError(w, r, ErrMissingParameter, "Required parameter is missing: id", h.Cfg.DefaultFormat)
 		return
 	}
-	h.respondPlaylist(w, r, id)
+	h.respondPlaylist(w, r, p.User.ID, id)
 }
 
 func (h *Handler) createPlaylist(w http.ResponseWriter, r *http.Request, p *auth.Principal, q params) {
@@ -41,52 +41,64 @@ func (h *Handler) createPlaylist(w http.ResponseWriter, r *http.Request, p *auth
 		return
 	}
 	id := q.str("playlistId", db.NewID("p"))
-	if err := h.DB.CreatePlaylist(r.Context(), id, p.User.ID, name, q.str("comment", ""), q.list("songId")); err != nil {
+	songs := q.list("songId")
+	if len(songs) > maxListIDs {
+		WriteError(w, r, ErrGeneric, "Too many songs in one request", h.Cfg.DefaultFormat)
+		return
+	}
+	if err := h.DB.CreatePlaylist(r.Context(), id, p.User.ID, name, q.str("comment", ""), songs); err != nil {
 		h.fail(w, r, err)
 		return
 	}
-	h.respondPlaylist(w, r, id)
+	h.respondPlaylist(w, r, p.User.ID, id)
 }
 
-func (h *Handler) updatePlaylist(w http.ResponseWriter, r *http.Request, _ *auth.Principal, q params) {
+func (h *Handler) updatePlaylist(w http.ResponseWriter, r *http.Request, p *auth.Principal, q params) {
 	id := q.str("playlistId", "")
 	if id == "" {
 		WriteError(w, r, ErrMissingParameter, "Required parameter is missing: playlistId", h.Cfg.DefaultFormat)
 		return
 	}
+	rawRemove := q.list("songIndexToRemove")
+	add := q.list("songIdToAdd")
+	if len(rawRemove) > maxListIDs || len(add) > maxListIDs {
+		WriteError(w, r, ErrGeneric, "Too many playlist changes in one request", h.Cfg.DefaultFormat)
+		return
+	}
 	var remove []int
-	for _, raw := range q.list("songIndexToRemove") {
+	for _, raw := range rawRemove {
 		if n, err := strconv.Atoi(raw); err == nil {
 			remove = append(remove, n)
 		}
 	}
-	if err := h.DB.UpdatePlaylist(r.Context(), id, q.str("name", ""), q.str("comment", ""),
-		q.list("songIdToAdd"), remove); err != nil {
+	if err := h.DB.UpdatePlaylist(r.Context(), id, p.User.ID, p.User.IsAdmin, q.str("name", ""), q.str("comment", ""),
+		add, remove); err != nil {
 		h.fail(w, r, err)
 		return
 	}
 	Write(w, r, NewEnvelope(), h.Cfg.DefaultFormat)
 }
 
-func (h *Handler) deletePlaylist(w http.ResponseWriter, r *http.Request, _ *auth.Principal, q params) {
+func (h *Handler) deletePlaylist(w http.ResponseWriter, r *http.Request, p *auth.Principal, q params) {
 	id := q.str("id", "")
 	if id == "" {
 		WriteError(w, r, ErrMissingParameter, "Required parameter is missing: id", h.Cfg.DefaultFormat)
 		return
 	}
-	if err := h.DB.DeletePlaylist(r.Context(), id); err != nil {
+	if err := h.DB.DeletePlaylist(r.Context(), id, p.User.ID, p.User.IsAdmin); err != nil {
 		h.fail(w, r, err)
 		return
 	}
 	Write(w, r, NewEnvelope(), h.Cfg.DefaultFormat)
 }
 
-func (h *Handler) respondPlaylist(w http.ResponseWriter, r *http.Request, id string) {
+func (h *Handler) respondPlaylist(w http.ResponseWriter, r *http.Request, uid, id string) {
 	pl, tracks, err := h.DB.GetPlaylist(r.Context(), id)
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
+	h.annotateTracks(r.Context(), uid, tracks)
 	out := h.playlistPayload(*pl)
 	for _, t := range tracks {
 		out.Entries = append(out.Entries, toChild(t))

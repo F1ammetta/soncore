@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -25,6 +26,15 @@ type Service struct {
 	Client *Client
 	Log    *slog.Logger
 	Now    func() time.Time
+
+	wg sync.WaitGroup
+}
+
+// Wait blocks until the delivery loop exits (shutdown ordering).
+func (s *Service) Wait() {
+	if s != nil {
+		s.wg.Wait()
+	}
 }
 
 // Configured reports whether API credentials are present.
@@ -134,7 +144,9 @@ func (s *Service) Start(ctx context.Context) {
 	if !s.Configured() {
 		return
 	}
+	s.wg.Add(1)
 	go func() {
+		defer s.wg.Done()
 		s.drain(ctx)
 		ticker := time.NewTicker(drainInterval)
 		defer ticker.Stop()

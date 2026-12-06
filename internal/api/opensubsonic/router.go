@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
@@ -49,7 +50,48 @@ type Handler struct {
 
 	// Acoustic map projection cache (see api_explore.go).
 	exploreMu    sync.Mutex
+	exploreBuild sync.Mutex
 	exploreCache map[string]exploreEntry
+
+	// Web login rate limit + Argon2 concurrency cap (see login_limiter.go).
+	loginOnce sync.Once
+	login     *loginLimiter
+
+	// Bounds concurrent ffmpeg transcodes (see handlers_media.go).
+	transcodeOnce sync.Once
+	transcodes    chan struct{}
+
+	// bg tracks background refreshers so shutdown can wait for them before
+	// closing the DB or ONNX sessions.
+	bg sync.WaitGroup
+
+	// recommendMu serialises recommendation generation: the scheduler, a new
+	// account bootstrap and /api/recommendations/refresh must not write the
+	// same playlist concurrently.
+	recommendMu sync.Mutex
+}
+
+// WaitBackground blocks until the refreshers started by this handler have
+// exited. Call it after cancelling the server context.
+func (h *Handler) WaitBackground() { h.bg.Wait() }
+
+func (h *Handler) acquireTranscode() bool {
+	h.transcodeOnce.Do(func() { h.transcodes = make(chan struct{}, 2) })
+	select {
+	case h.transcodes <- struct{}{}:
+		return true
+	default:
+		return false
+	}
+}
+
+func (h *Handler) releaseTranscode() { <-h.transcodes }
+
+func (h *Handler) loginLimits() *loginLimiter {
+	h.loginOnce.Do(func() {
+		h.login = newLoginLimiter(5, 15*time.Minute, 2)
+	})
+	return h.login
 }
 
 type endpoint func(w http.ResponseWriter, r *http.Request, p *auth.Principal, q params)
@@ -147,8 +189,8 @@ func New(database *db.DB, cfg *config.Config, authenticator *auth.Authenticator,
 		"getVideoInfo":               h.unsupported("Video"),
 		"getCaptions":                h.unsupported("Video captions"),
 		"hls":                        h.unsupported("HLS streaming"),
-		"getPlayQueueByIndex":        h.getPlayQueue,
-		"savePlayQueueByIndex":       h.savePlayQueue,
+		"getPlayQueueByIndex":        h.getPlayQueueByIndex,
+		"savePlayQueueByIndex":       h.savePlayQueueByIndex,
 		// Playlists
 		"getPlaylists":   h.getPlaylists,
 		"getPlaylist":    h.getPlaylist,
@@ -168,7 +210,7 @@ func New(database *db.DB, cfg *config.Config, authenticator *auth.Authenticator,
 // fallback, which answers every unmatched GET with index.html.
 func (h *Handler) Routes() http.Handler {
 	r := chi.NewRouter()
-	r.Use(middleware.Recoverer)
+	r.Use(h.recoverer)
 	if h.Cfg.TrustProxy {
 		r.Use(middleware.RealIP)
 	}
@@ -176,8 +218,19 @@ func (h *Handler) Routes() http.Handler {
 
 	r.HandleFunc("/rest/{method}", h.dispatch)
 	r.HandleFunc("/rest", h.dispatch)
-	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) {
+	r.Get("/healthz", func(w http.ResponseWriter, req *http.Request) {
 		w.Header().Set("Content-Type", "text/plain")
+		// Liveness by default; ?ready=1 also checks that SQLite answers, so a
+		// wedged or deleted database is not reported healthy.
+		if req.URL.Query().Get("ready") == "1" {
+			ctx, cancel := context.WithTimeout(req.Context(), 2*time.Second)
+			defer cancel()
+			if err := h.DB.PingContext(ctx); err != nil {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				_, _ = w.Write([]byte("database unavailable\n"))
+				return
+			}
+		}
 		_, _ = w.Write([]byte("ok\n"))
 	})
 
@@ -281,14 +334,14 @@ func (h *Handler) requireSession(next http.Handler) http.Handler {
 		// actions take effect immediately, and trust the DB for the admin bit
 		// rather than a stale claim.
 		user, err := h.DB.GetUserByID(r.Context(), claims.Sub)
-		if err != nil || !user.Enabled {
+		if err != nil || !user.Enabled || user.SessionVersion != claims.Ver {
 			http.SetCookie(w, &http.Cookie{
 				Name:     sessionCookie,
 				Value:    "",
 				Path:     "/",
 				HttpOnly: true,
 				SameSite: http.SameSiteStrictMode,
-				Secure:   requestIsSecure(r),
+				Secure:   requestIsSecure(r, h.Cfg.TrustProxy),
 				MaxAge:   -1,
 			})
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "account disabled"})
@@ -399,10 +452,30 @@ func (h *Handler) principalFromSession(r *http.Request) (*auth.Principal, bool) 
 		return nil, false
 	}
 	user, err := h.DB.FindUserByID(r.Context(), claims.Sub)
-	if err != nil || !user.Enabled {
+	if err != nil || !user.Enabled || user.SessionVersion != claims.Ver {
 		return nil, false
 	}
 	return &auth.Principal{User: user, Method: auth.MethodSession}, true
+}
+
+// recoverer keeps a handler panic inside the protocol. A bare HTTP 500 on
+// /rest makes clients report a protocol failure; the Subsonic envelope (HTTP
+// 200 with error code 0) is what they understand.
+func (h *Handler) recoverer(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if rec := recover(); rec != nil {
+				h.Log.Error("handler panic", "path", r.URL.Path, "panic", rec,
+					"stack", string(debug.Stack()))
+				if strings.HasPrefix(r.URL.Path, "/rest") {
+					WriteError(w, r, ErrGeneric, "Internal error", h.Cfg.DefaultFormat)
+					return
+				}
+				http.Error(w, "internal server error", http.StatusInternalServerError)
+			}
+		}()
+		next.ServeHTTP(w, r)
+	})
 }
 
 func (h *Handler) logMiddleware(next http.Handler) http.Handler {

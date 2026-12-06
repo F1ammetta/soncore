@@ -83,6 +83,19 @@ func TestRejectsBadFormat(t *testing.T) {
 	}
 }
 
+func TestDecodeKeyRawBase64Looking(t *testing.T) {
+	// 32 printable characters that also happen to be valid base64 (it decodes
+	// to 24 bytes). The raw fallback must still win.
+	raw := "abcdefghijklmnopqrstuvwxyz123456"
+	key, err := decodeKey(raw)
+	if err != nil {
+		t.Fatalf("decodeKey(%q): %v", raw, err)
+	}
+	if string(key) != raw {
+		t.Fatalf("decodeKey(%q) = %q, want the raw string", raw, key)
+	}
+}
+
 func TestRejectsShortKey(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("SONCORE_DATA_DIR", dir)

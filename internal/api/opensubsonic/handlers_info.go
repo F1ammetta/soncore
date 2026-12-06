@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"soncore/internal/auth"
+	"soncore/internal/db"
 	"soncore/internal/scrobble"
 	"soncore/internal/webui"
 )
@@ -131,9 +132,15 @@ func (h *Handler) getBookmarks(w http.ResponseWriter, r *http.Request, p *auth.P
 		h.fail(w, r, err)
 		return
 	}
+	tracks := make([]db.Track, 0, len(saved))
+	for _, b := range saved {
+		tracks = append(tracks, b.Track)
+	}
+	h.annotateTracks(r.Context(), p.User.ID, tracks)
 	env := NewEnvelope()
 	out := &Bookmarks{Items: make([]Bookmark, 0, len(saved))}
-	for _, b := range saved {
+	for i, b := range saved {
+		b.Track = tracks[i]
 		out.Items = append(out.Items, Bookmark{
 			Entry:    toChild(b.Track),
 			Position: b.PositionMS,

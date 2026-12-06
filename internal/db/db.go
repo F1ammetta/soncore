@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"runtime"
 	"sort"
@@ -60,7 +61,29 @@ func Open(path string) (*DB, error) {
 		sqlDB.Close()
 		return nil, err
 	}
+	// The database holds Argon2 hashes, sealed Subsonic passwords and Last.fm
+	// session keys. Never leave it (or its WAL sidecars) readable by another
+	// local account, even when the parent directory is world-executable.
+	if err := tightenPermissions(path); err != nil {
+		sqlDB.Close()
+		return nil, err
+	}
 	return d, nil
+}
+
+// tightenPermissions forces the database and its WAL sidecars to owner-only.
+// SQLite creates the sidecars on demand, so any that already exist are fixed
+// here; new ones inherit the process umask, which main sets to 0077.
+func tightenPermissions(path string) error {
+	if err := os.Chmod(path, 0o600); err != nil {
+		return fmt.Errorf("chmod database: %w", err)
+	}
+	for _, suffix := range []string{"-wal", "-shm"} {
+		if err := os.Chmod(path+suffix, 0o600); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("chmod database%s: %w", suffix, err)
+		}
+	}
+	return nil
 }
 
 // Path returns the database file path.

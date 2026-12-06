@@ -50,7 +50,11 @@ type Scanner struct {
 	// OnIndexed, when set, is called after a track row is written. It must not
 	// block: the analyzer implementation enqueues and returns immediately.
 	OnIndexed func(trackID, path string)
+	// OnScanDone runs after a scan (including pruning), so the analyzer can
+	// pick up whatever the lossy queue dropped.
+	OnScanDone func(context.Context)
 
+	base    context.Context
 	running atomic.Bool
 }
 
@@ -77,6 +81,7 @@ type fileEntry struct {
 
 // Start launches the initial scan and the periodic rescan loop.
 func (s *Scanner) Start(ctx context.Context) {
+	s.base = ctx
 	if s.Cfg.ScanOnStart {
 		go s.trigger(ctx)
 	}
@@ -98,7 +103,21 @@ func (s *Scanner) Start(ctx context.Context) {
 }
 
 // Trigger asks for a scan without blocking. Concurrent requests are dropped.
-func (s *Scanner) Trigger() { go s.trigger(context.Background()) }
+// It runs under the server's lifetime context so shutdown can cancel a scan
+// started from an API handler.
+func (s *Scanner) Trigger() {
+	parent := s.base
+	if parent == nil {
+		parent = context.Background()
+	}
+	// Flip the flag before returning so a getScanStatus immediately after
+	// startScan reports scanning=true. Scan sets it again once it owns the
+	// running flag, which is harmless.
+	if !s.running.Load() {
+		_ = s.DB.SetScanRunning(context.WithoutCancel(parent), true)
+	}
+	go s.trigger(parent)
+}
 
 func (s *Scanner) trigger(parent context.Context) {
 	if s.running.Load() {
@@ -134,6 +153,24 @@ func (s *Scanner) Scan(ctx context.Context) (Stats, error) {
 		return stats, err
 	}
 	stats.Files = len(files)
+
+	// Destructive-scan guard: an unmounted NFS/USB root (or an unreadable
+	// subtree) yields few or zero files. Pruning against that would delete the
+	// library and its listening history irreversibly. Require an explicit
+	// opt-in for a mass deletion.
+	if !s.Cfg.AllowMassDelete {
+		existing, err := s.DB.CountTracks(ctx)
+		if err != nil {
+			return stats, err
+		}
+		if existing > 0 && len(files) == 0 {
+			return stats, errors.New("refusing to prune: music root yielded no files (set SONCORE_ALLOW_MASS_DELETE=true to override)")
+		}
+		if existing > 0 && len(files) < existing/5 {
+			return stats, fmt.Errorf("refusing to prune %d of %d tracks (set SONCORE_ALLOW_MASS_DELETE=true to override)",
+				existing-len(files), existing)
+		}
+	}
 
 	// Fast path: unchanged files never leave the main goroutine.
 	seen := make(map[string]struct{}, len(files))
@@ -279,6 +316,9 @@ func (s *Scanner) Scan(ctx context.Context) (Stats, error) {
 		"removed", stats.Removed,
 		"duration", stats.Duration.Round(time.Millisecond),
 	)
+	if s.OnScanDone != nil {
+		s.OnScanDone(context.WithoutCancel(ctx))
+	}
 	return stats, nil
 }
 
@@ -309,9 +349,12 @@ func (s *Scanner) collect(ctx context.Context) ([]fileEntry, error) {
 			return nil
 		}
 		files = append(files, fileEntry{
-			Path:  path,
-			Size:  info.Size(),
-			MTime: info.ModTime().Unix(),
+			Path: path,
+			Size: info.Size(),
+			// Nanosecond precision: a replaced file with the same size and a
+			// preserved second-granularity mtime (rsync -t, some restores)
+			// otherwise keeps stale features and embeddings.
+			MTime: info.ModTime().UnixNano(),
 		})
 		return nil
 	})

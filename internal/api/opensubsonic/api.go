@@ -64,6 +64,22 @@ func userID(ctx context.Context) string {
 	return ""
 }
 
+// clampCount keeps a client-supplied LIMIT inside a server budget. Explicit
+// zero is preserved (it means "none of this kind"); negatives become zero.
+func clampLimit(n, max int) int {
+	if n < 0 {
+		return 0
+	}
+	if n > max {
+		return max
+	}
+	return n
+}
+
+// maxListIDs bounds repeated id parameters (star/scrobble/queue). A single
+// request must not hold the write lock for thousands of individual inserts.
+const maxListIDs = 500
+
 func queryInt(r *http.Request, key string, def, max int) int {
 	raw := r.URL.Query().Get(key)
 	if raw == "" {
@@ -92,6 +108,7 @@ func (h *Handler) apiLibraryTracks(w http.ResponseWriter, r *http.Request) {
 		ArtistID: q.Get("artistId"),
 		AlbumID:  q.Get("albumId"),
 		Starred:  q.Get("starred") == "true",
+		UserID:   userID(ctx),
 		Sort:     q.Get("sort"),
 		Limit:    limit,
 		Offset:   offset,
@@ -100,6 +117,7 @@ func (h *Handler) apiLibraryTracks(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
+	h.annotateTracks(ctx, userID(ctx), tracks)
 	ids := make([]string, len(tracks))
 	for i, t := range tracks {
 		ids[i] = t.ID
@@ -130,7 +148,7 @@ func (h *Handler) apiLibraryTracks(w http.ResponseWriter, r *http.Request) {
 // apiScan reports scan progress and, on POST, asks the scanner to start now.
 func (h *Handler) apiScan(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPost && h.Trigger != nil {
-		go h.Trigger()
+		h.Trigger()
 	}
 	status, err := h.DB.ScanStatus(r.Context())
 	if err != nil {
@@ -183,7 +201,9 @@ func (h *Handler) apiTrack(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		f = nil
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"track": telemetryTrack(*t, f)})
+	tracks := []db.Track{*t}
+	h.annotateTracks(ctx, userID(ctx), tracks)
+	writeJSON(w, http.StatusOK, map[string]any{"track": telemetryTrack(tracks[0], f)})
 }
 
 // apiLibraryAlbums lists albums with paging.
@@ -191,11 +211,12 @@ func (h *Handler) apiLibraryAlbums(w http.ResponseWriter, r *http.Request) {
 	limit := queryInt(r, "limit", 100, 500)
 	offset := queryInt(r, "offset", 0, 0)
 
-	albums, err := h.DB.ListAlbums(r.Context(), db.AlbumAlphabeticalByName, limit, offset, 0, 0, "")
+	albums, err := h.DB.ListAlbums(r.Context(), db.AlbumAlphabeticalByName, limit, offset, 0, 0, "", userID(r.Context()))
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
+	h.annotateAlbums(r.Context(), userID(r.Context()), albums)
 	for i := range albums {
 		if albums[i].CoverArt == "" {
 			albums[i].CoverArt = albums[i].ID
@@ -211,6 +232,7 @@ func (h *Handler) apiLibraryArtists(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
+	h.annotateArtists(r.Context(), userID(r.Context()), artists)
 	// getCoverArt resolves an artist id to its first album's art; publish the
 	// id so a client has something to request.
 	for i := range artists {
@@ -444,18 +466,25 @@ func (h *Handler) apiListRecommendations(w http.ResponseWriter, r *http.Request)
 		if rec.PlaylistID == "" {
 			continue
 		}
+		if summary {
+			// The card only needs the playlist totals; do not join tracks.
+			pl, err := h.DB.GetPlaylistMeta(ctx, rec.PlaylistID)
+			if err != nil {
+				continue
+			}
+			coverByRec[rec.ID] = h.playlistCoverID(*pl)
+			durationByRec[rec.ID] = pl.DurationMS
+			rec.CoverArt = coverByRec[rec.ID]
+			views = append(views, recView{Recommendation: rec, DurationMS: durationByRec[rec.ID]})
+			continue
+		}
 		pl, tracks, err := h.DB.GetPlaylist(ctx, rec.PlaylistID)
 		if err != nil {
 			continue
 		}
 		coverByRec[rec.ID] = h.playlistCoverID(*pl)
 		durationByRec[rec.ID] = pl.DurationMS
-		if summary {
-			// The card only needs the playlist row; skip the tracks entirely.
-			rec.CoverArt = coverByRec[rec.ID]
-			views = append(views, recView{Recommendation: rec, DurationMS: durationByRec[rec.ID]})
-			continue
-		}
+		h.annotateTracks(ctx, userID(ctx), tracks)
 		tracksByRec[rec.ID] = tracks
 		for _, t := range tracks {
 			allIDs = append(allIDs, t.ID)
@@ -508,16 +537,24 @@ func (h *Handler) apiListRecommendations(w http.ResponseWriter, r *http.Request)
 
 // apiRefreshRecommendations regenerates the user's generated playlists now.
 func (h *Handler) apiRefreshRecommendations(w http.ResponseWriter, r *http.Request) {
-	n, err := recommend.Refresh(r.Context(), h.DB, recommend.Options{
-		UserID:              userID(r.Context()),
-		RefreshIntervalMins: recommendationIntervalMins,
-		EmbedText:           h.EmbedText,
-	})
+	n, err := h.refreshUserRecommendations(r.Context(), userID(r.Context()))
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"generated": n})
+}
+
+// refreshUserRecommendations serialises generation for one user with the
+// scheduler and the new-account bootstrap.
+func (h *Handler) refreshUserRecommendations(ctx context.Context, uid string) (int, error) {
+	h.recommendMu.Lock()
+	defer h.recommendMu.Unlock()
+	return recommend.Refresh(ctx, h.DB, recommend.Options{
+		UserID:              uid,
+		RefreshIntervalMins: recommendationIntervalMins,
+		EmbedText:           h.EmbedText,
+	})
 }
 
 // recommendationIntervalMins is the default regeneration cadence (daily).
@@ -556,7 +593,9 @@ func (h *Handler) StartRecommendationRefresher(ctx context.Context, every time.D
 	if every <= 0 {
 		every = 30 * time.Minute
 	}
+	h.bg.Add(1)
 	go func() {
+		defer h.bg.Done()
 		h.refreshRecommendations(ctx)
 		ticker := time.NewTicker(every)
 		defer ticker.Stop()
@@ -574,11 +613,7 @@ func (h *Handler) StartRecommendationRefresher(ctx context.Context, every time.D
 // generateRecommendations builds one user's playlists (used by the scheduler
 // and by account creation).
 func (h *Handler) generateRecommendations(ctx context.Context, uid string) error {
-	n, err := recommend.Refresh(ctx, h.DB, recommend.Options{
-		UserID:              uid,
-		RefreshIntervalMins: recommendationIntervalMins,
-		EmbedText:           h.EmbedText,
-	})
+	n, err := h.refreshUserRecommendations(ctx, uid)
 	if err != nil {
 		return err
 	}

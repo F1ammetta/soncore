@@ -11,12 +11,13 @@ import (
 
 const defaultIgnoredArticles = "The El La Los Las Le Les"
 
-func (h *Handler) getArtists(w http.ResponseWriter, r *http.Request, _ *auth.Principal, _ params) {
+func (h *Handler) getArtists(w http.ResponseWriter, r *http.Request, p *auth.Principal, _ params) {
 	artists, err := h.DB.ListArtists(r.Context(), false)
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
+	h.annotateArtists(r.Context(), p.User.ID, artists)
 	env := NewEnvelope()
 	env.Artists = &Artists{
 		IgnoredArticles: defaultIgnoredArticles,
@@ -25,12 +26,13 @@ func (h *Handler) getArtists(w http.ResponseWriter, r *http.Request, _ *auth.Pri
 	Write(w, r, env, h.Cfg.DefaultFormat)
 }
 
-func (h *Handler) getIndexes(w http.ResponseWriter, r *http.Request, _ *auth.Principal, _ params) {
+func (h *Handler) getIndexes(w http.ResponseWriter, r *http.Request, p *auth.Principal, _ params) {
 	artists, err := h.DB.ListArtists(r.Context(), false)
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
+	h.annotateArtists(r.Context(), p.User.ID, artists)
 	env := NewEnvelope()
 	env.Indexes = &Indexes{
 		IgnoredArticles: defaultIgnoredArticles,
@@ -42,7 +44,7 @@ func (h *Handler) getIndexes(w http.ResponseWriter, r *http.Request, _ *auth.Pri
 	Write(w, r, env, h.Cfg.DefaultFormat)
 }
 
-func (h *Handler) getArtist(w http.ResponseWriter, r *http.Request, _ *auth.Principal, q params) {
+func (h *Handler) getArtist(w http.ResponseWriter, r *http.Request, p *auth.Principal, q params) {
 	id := q.str("id", "")
 	if id == "" {
 		WriteError(w, r, ErrMissingParameter, "Required parameter is missing: id", h.Cfg.DefaultFormat)
@@ -58,6 +60,8 @@ func (h *Handler) getArtist(w http.ResponseWriter, r *http.Request, _ *auth.Prin
 		h.fail(w, r, err)
 		return
 	}
+	h.annotateArtist(r.Context(), p.User.ID, artist)
+	h.annotateAlbums(r.Context(), p.User.ID, albums)
 	wire := toArtist(*artist)
 	for _, a := range albums {
 		wire.Album = append(wire.Album, toAlbum(a))
@@ -67,7 +71,7 @@ func (h *Handler) getArtist(w http.ResponseWriter, r *http.Request, _ *auth.Prin
 	Write(w, r, env, h.Cfg.DefaultFormat)
 }
 
-func (h *Handler) getAlbum(w http.ResponseWriter, r *http.Request, _ *auth.Principal, q params) {
+func (h *Handler) getAlbum(w http.ResponseWriter, r *http.Request, p *auth.Principal, q params) {
 	id := q.str("id", "")
 	if id == "" {
 		WriteError(w, r, ErrMissingParameter, "Required parameter is missing: id", h.Cfg.DefaultFormat)
@@ -83,6 +87,8 @@ func (h *Handler) getAlbum(w http.ResponseWriter, r *http.Request, _ *auth.Princ
 		h.fail(w, r, err)
 		return
 	}
+	h.annotateAlbum(r.Context(), p.User.ID, album)
+	h.annotateTracks(r.Context(), p.User.ID, tracks)
 	out := &AlbumWithSongs{AlbumID3: toAlbum(*album), Songs: make([]Child, 0, len(tracks))}
 	for _, t := range tracks {
 		out.Songs = append(out.Songs, toChild(t))
@@ -92,7 +98,7 @@ func (h *Handler) getAlbum(w http.ResponseWriter, r *http.Request, _ *auth.Princ
 	Write(w, r, env, h.Cfg.DefaultFormat)
 }
 
-func (h *Handler) getSong(w http.ResponseWriter, r *http.Request, _ *auth.Principal, q params) {
+func (h *Handler) getSong(w http.ResponseWriter, r *http.Request, p *auth.Principal, q params) {
 	id := q.str("id", "")
 	if id == "" {
 		WriteError(w, r, ErrMissingParameter, "Required parameter is missing: id", h.Cfg.DefaultFormat)
@@ -103,13 +109,15 @@ func (h *Handler) getSong(w http.ResponseWriter, r *http.Request, _ *auth.Princi
 		h.fail(w, r, err)
 		return
 	}
-	child := toChild(*track)
+	tracks := []db.Track{*track}
+	h.annotateTracks(r.Context(), p.User.ID, tracks)
+	child := toChild(tracks[0])
 	env := NewEnvelope()
 	env.Song = &child
 	Write(w, r, env, h.Cfg.DefaultFormat)
 }
 
-func (h *Handler) getMusicDirectory(w http.ResponseWriter, r *http.Request, _ *auth.Principal, q params) {
+func (h *Handler) getMusicDirectory(w http.ResponseWriter, r *http.Request, p *auth.Principal, q params) {
 	id := q.str("id", "1")
 
 	// Root: list artists as folders.
@@ -119,6 +127,7 @@ func (h *Handler) getMusicDirectory(w http.ResponseWriter, r *http.Request, _ *a
 			h.fail(w, r, err)
 			return
 		}
+		h.annotateArtists(r.Context(), p.User.ID, artists)
 		dir := &Directory{ID: "1", Name: "Music", Title: "Music", IsDir: true}
 		for _, a := range artists {
 			dir.Children = append(dir.Children, Child{
@@ -142,6 +151,7 @@ func (h *Handler) getMusicDirectory(w http.ResponseWriter, r *http.Request, _ *a
 			h.fail(w, r, err)
 			return
 		}
+		h.annotateTracks(r.Context(), p.User.ID, tracks)
 		dir := &Directory{ID: album.ID, Name: album.Name, Title: album.Name, Parent: album.ArtistID, IsDir: true}
 		for _, t := range tracks {
 			dir.Children = append(dir.Children, toChild(t))
@@ -165,6 +175,8 @@ func (h *Handler) getMusicDirectory(w http.ResponseWriter, r *http.Request, _ *a
 		h.fail(w, r, err)
 		return
 	}
+	h.annotateArtist(r.Context(), p.User.ID, artist)
+	h.annotateAlbums(r.Context(), p.User.ID, albums)
 	dir := &Directory{ID: artist.ID, Name: artist.Name, Title: artist.Name, Parent: "1", IsDir: true}
 	for _, a := range albums {
 		dir.Children = append(dir.Children, Child{
@@ -201,21 +213,22 @@ func (h *Handler) getGenres(w http.ResponseWriter, r *http.Request, _ *auth.Prin
 }
 
 func (h *Handler) getAlbumList(w http.ResponseWriter, r *http.Request, p *auth.Principal, q params) {
-	h.albumList(w, r, q, false)
+	h.albumList(w, r, p, q, false)
 }
 
 func (h *Handler) getAlbumList2(w http.ResponseWriter, r *http.Request, p *auth.Principal, q params) {
-	h.albumList(w, r, q, true)
+	h.albumList(w, r, p, q, true)
 }
 
-func (h *Handler) albumList(w http.ResponseWriter, r *http.Request, q params, modern bool) {
+func (h *Handler) albumList(w http.ResponseWriter, r *http.Request, p *auth.Principal, q params, modern bool) {
 	kind := db.AlbumListType(q.str("type", "newest"))
 	albums, err := h.DB.ListAlbums(r.Context(), kind,
-		q.int("size", 50), q.int("offset", 0), q.int("fromYear", 0), q.int("toYear", 0), q.str("genre", ""))
+		clampLimit(q.int("size", 50), 500), q.int("offset", 0), q.int("fromYear", 0), q.int("toYear", 0), q.str("genre", ""), p.User.ID)
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
+	h.annotateAlbums(r.Context(), p.User.ID, albums)
 	list := &AlbumList{Albums: make([]AlbumID3, 0, len(albums))}
 	for _, a := range albums {
 		list.Albums = append(list.Albums, toAlbum(a))
@@ -229,16 +242,16 @@ func (h *Handler) albumList(w http.ResponseWriter, r *http.Request, q params, mo
 	Write(w, r, env, h.Cfg.DefaultFormat)
 }
 
-func (h *Handler) searchLegacy(w http.ResponseWriter, r *http.Request, _ *auth.Principal, q params) {
-	h.search(w, r, q, searchLegacy)
+func (h *Handler) searchLegacy(w http.ResponseWriter, r *http.Request, p *auth.Principal, q params) {
+	h.search(w, r, p, q, searchLegacy)
 }
 
-func (h *Handler) search2(w http.ResponseWriter, r *http.Request, _ *auth.Principal, q params) {
-	h.search(w, r, q, searchV2)
+func (h *Handler) search2(w http.ResponseWriter, r *http.Request, p *auth.Principal, q params) {
+	h.search(w, r, p, q, searchV2)
 }
 
-func (h *Handler) search3(w http.ResponseWriter, r *http.Request, _ *auth.Principal, q params) {
-	h.search(w, r, q, searchV3)
+func (h *Handler) search3(w http.ResponseWriter, r *http.Request, p *auth.Principal, q params) {
+	h.search(w, r, p, q, searchV3)
 }
 
 // searchFlavour selects the envelope key: `search` predates `search2` and
@@ -268,17 +281,20 @@ func normalizeSearchQuery(raw string) string {
 	return q
 }
 
-func (h *Handler) search(w http.ResponseWriter, r *http.Request, q params, flavour searchFlavour) {
+func (h *Handler) search(w http.ResponseWriter, r *http.Request, p *auth.Principal, q params, flavour searchFlavour) {
 	query := normalizeSearchQuery(q.str("query", ""))
 	result, err := h.DB.Search3(r.Context(), query,
-		q.int("artistCount", 20), q.int("artistOffset", 0),
-		q.int("albumCount", 20), q.int("albumOffset", 0),
-		q.int("songCount", 20), q.int("songOffset", 0))
+		clampLimit(q.int("artistCount", 20), 200), q.int("artistOffset", 0),
+		clampLimit(q.int("albumCount", 20), 200), q.int("albumOffset", 0),
+		clampLimit(q.int("songCount", 20), 200), q.int("songOffset", 0))
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
 
+	h.annotateArtists(r.Context(), p.User.ID, result.Artists)
+	h.annotateAlbums(r.Context(), p.User.ID, result.Albums)
+	h.annotateTracks(r.Context(), p.User.ID, result.Tracks)
 	out := &SearchResult{}
 	for _, a := range result.Artists {
 		out.Artists = append(out.Artists, toArtist(a))
@@ -302,20 +318,22 @@ func (h *Handler) search(w http.ResponseWriter, r *http.Request, q params, flavo
 	Write(w, r, env, h.Cfg.DefaultFormat)
 }
 
-func (h *Handler) getStarred(w http.ResponseWriter, r *http.Request, _ *auth.Principal, _ params) {
-	h.starred(w, r, false)
+func (h *Handler) getStarred(w http.ResponseWriter, r *http.Request, p *auth.Principal, _ params) {
+	h.starred(w, r, p, false)
 }
 
-func (h *Handler) getStarred2(w http.ResponseWriter, r *http.Request, _ *auth.Principal, _ params) {
-	h.starred(w, r, true)
+func (h *Handler) getStarred2(w http.ResponseWriter, r *http.Request, p *auth.Principal, _ params) {
+	h.starred(w, r, p, true)
 }
 
-func (h *Handler) starred(w http.ResponseWriter, r *http.Request, modern bool) {
-	artists, albums, tracks, err := h.DB.Starred(r.Context())
+func (h *Handler) starred(w http.ResponseWriter, r *http.Request, p *auth.Principal, modern bool) {
+	artists, albums, tracks, err := h.DB.Starred(r.Context(), p.User.ID)
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
+	h.annotateAlbums(r.Context(), p.User.ID, albums)
+	h.annotateTracks(r.Context(), p.User.ID, tracks)
 	out := &Starred{
 		Artists: make([]ArtistID3, 0, len(artists)),
 		Albums:  make([]AlbumID3, 0, len(albums)),
@@ -339,13 +357,14 @@ func (h *Handler) starred(w http.ResponseWriter, r *http.Request, modern bool) {
 	Write(w, r, env, h.Cfg.DefaultFormat)
 }
 
-func (h *Handler) getRandomSongs(w http.ResponseWriter, r *http.Request, _ *auth.Principal, q params) {
-	tracks, err := h.DB.RandomTracks(r.Context(), q.int("size", 10),
+func (h *Handler) getRandomSongs(w http.ResponseWriter, r *http.Request, p *auth.Principal, q params) {
+	tracks, err := h.DB.RandomTracks(r.Context(), clampLimit(q.int("size", 10), 500),
 		q.str("genre", ""), q.int("fromYear", 0), q.int("toYear", 0))
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
+	h.annotateTracks(r.Context(), p.User.ID, tracks)
 	out := &Songs{Songs: make([]Child, 0, len(tracks))}
 	for _, t := range tracks {
 		out.Songs = append(out.Songs, toChild(t))
@@ -355,13 +374,14 @@ func (h *Handler) getRandomSongs(w http.ResponseWriter, r *http.Request, _ *auth
 	Write(w, r, env, h.Cfg.DefaultFormat)
 }
 
-func (h *Handler) getSongsByGenre(w http.ResponseWriter, r *http.Request, _ *auth.Principal, q params) {
+func (h *Handler) getSongsByGenre(w http.ResponseWriter, r *http.Request, p *auth.Principal, q params) {
 	tracks, err := h.DB.TracksByGenre(r.Context(), q.str("genre", ""),
-		q.int("count", 50), q.int("offset", 0))
+		clampLimit(q.int("count", 50), 500), q.int("offset", 0))
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
+	h.annotateTracks(r.Context(), p.User.ID, tracks)
 	out := &Songs{Songs: make([]Child, 0, len(tracks))}
 	for _, t := range tracks {
 		out.Songs = append(out.Songs, toChild(t))
@@ -371,17 +391,18 @@ func (h *Handler) getSongsByGenre(w http.ResponseWriter, r *http.Request, _ *aut
 	Write(w, r, env, h.Cfg.DefaultFormat)
 }
 
-func (h *Handler) getTopSongs(w http.ResponseWriter, r *http.Request, _ *auth.Principal, q params) {
+func (h *Handler) getTopSongs(w http.ResponseWriter, r *http.Request, p *auth.Principal, q params) {
 	artist := q.str("artist", "")
 	if artist == "" {
 		WriteError(w, r, ErrMissingParameter, "Required parameter is missing: artist", h.Cfg.DefaultFormat)
 		return
 	}
-	tracks, err := h.DB.TopSongsByArtist(r.Context(), artist, q.int("count", 50))
+	tracks, err := h.DB.TopSongsByArtist(r.Context(), artist, clampLimit(q.int("count", 50), 500), p.User.ID)
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
+	h.annotateTracks(r.Context(), p.User.ID, tracks)
 	out := &Songs{Songs: make([]Child, 0, len(tracks))}
 	for _, t := range tracks {
 		out.Songs = append(out.Songs, toChild(t))

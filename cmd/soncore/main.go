@@ -48,6 +48,11 @@ func main() {
 }
 
 func run() error {
+	// Credentials, sealed passwords and the database are owner-only. Set the
+	// umask before anything creates a file so sidecars and caches inherit it.
+	oldMask := syscall.Umask(0o077)
+	defer syscall.Umask(oldMask)
+
 	cfg, err := config.Load()
 	if err != nil {
 		return err
@@ -64,6 +69,11 @@ func run() error {
 		return err
 	}
 	defer database.Close()
+	// A previous process may have been killed mid-scan (systemd SIGKILL); do
+	// not report a scan that no longer exists.
+	if err := database.ResetScanRunning(ctx); err != nil {
+		log.Warn("reset scan state", "err", err)
+	}
 
 	vault, err := auth.NewVault(cfg.SecretKey)
 	if err != nil {
@@ -74,6 +84,7 @@ func run() error {
 		DB:                  database,
 		Vault:               vault,
 		AllowInsecureLegacy: cfg.AllowInsecureLegacy,
+		TrustProxy:          cfg.TrustProxy,
 	}
 
 	if err := bootstrapAdmin(ctx, database, cfg, vault, log); err != nil {
@@ -94,6 +105,11 @@ func run() error {
 	sc := scanner.New(database, cfg, log)
 	an := analyzer.New(database, log, cfg.AnalyzeWorkers)
 	sc.OnIndexed = an.Enqueue
+	// The enqueue channel is lossy by design; after a scan, ask the analyzer
+	// for a catch-up so dropped jobs do not wait for a restart.
+	sc.OnScanDone = func(scanCtx context.Context) {
+		go an.Trigger(scanCtx)
+	}
 
 	// Embeddings are optional: they need a CLAP model file and a binary built
 	// with the Rust `embed` feature. Any failure degrades to acoustic vectors
@@ -199,6 +215,12 @@ func run() error {
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		log.Warn("graceful shutdown", "err", err)
 	}
+
+	// Join background work before closing the DB or ONNX sessions: the mix and
+	// recommendation refreshers may be inside a query, and the scrobble drain
+	// still owns a DB write.
+	handler.WaitBackground()
+	handler.Scrobbler.Wait()
 
 	// Let in-flight analyses finish and persist; workers also exit on ctx.
 	an.Stop()

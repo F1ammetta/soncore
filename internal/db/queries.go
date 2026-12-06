@@ -12,6 +12,7 @@ import (
 const trackSelect = `
 SELECT t.id, COALESCE(t.album_id, ''), COALESCE(al.name, ''),
        COALESCE(t.artist_id, ''), COALESCE(ar.name, ''),
+       COALESCE(t.album_artist_id, t.artist_id, ''), COALESCE(aa.name, ar.name, ''),
        t.title, t.sort_title, t.track_number, t.disc_number, COALESCE(t.year, 0),
        t.genre, t.duration_ms, t.bitrate, t.sample_rate, t.channels, t.bit_depth,
        t.format, t.file_path, t.file_mtime, t.file_size, t.replaygain_track_db,
@@ -19,7 +20,8 @@ SELECT t.id, COALESCE(t.album_id, ''), COALESCE(al.name, ''),
        t.created_at, t.updated_at
 FROM tracks t
 LEFT JOIN albums al ON al.id = t.album_id
-LEFT JOIN artists ar ON ar.id = t.artist_id`
+LEFT JOIN artists ar ON ar.id = t.artist_id
+LEFT JOIN artists aa ON aa.id = t.album_artist_id`
 
 func scanTrack(row interface{ Scan(...any) error }) (*Track, error) {
 	var (
@@ -29,6 +31,7 @@ func scanTrack(row interface{ Scan(...any) error }) (*Track, error) {
 	)
 	err := row.Scan(
 		&t.ID, &t.AlbumID, &t.AlbumName, &t.ArtistID, &t.ArtistName,
+		&t.AlbumArtistID, &t.AlbumArtistName,
 		&t.Title, &t.SortTitle, &t.TrackNumber, &t.DiscNumber, &year,
 		&t.Genre, &t.DurationMS, &t.Bitrate, &t.SampleRate, &t.Channels, &t.BitDepth,
 		&t.Format, &t.FilePath, &t.FileMTime, &t.FileSize, &replaygain,
@@ -69,7 +72,7 @@ func (d *DB) CreateUser(ctx context.Context, u User) error {
 // UpdateUserPasswords rewrites both credential forms (used by admin tooling).
 func (d *DB) UpdateUserPasswords(ctx context.Context, id string, enc []byte, hash string) error {
 	_, err := d.ExecContext(ctx, `
-		UPDATE users SET password_enc = ?, password_hash = ?, updated_at = ? WHERE id = ?`,
+		UPDATE users SET password_enc = ?, password_hash = ?, session_version = session_version + 1, updated_at = ? WHERE id = ?`,
 		nullableBytes(enc), nullableStringVal(hash), time.Now().Unix(), id)
 	return err
 }
@@ -110,15 +113,21 @@ func (d *DB) ListUsers(ctx context.Context) ([]User, error) {
 // GetUserByID loads one account (used by admin tooling).
 func (d *DB) GetUserByID(ctx context.Context, id string) (*User, error) {
 	return d.scanUser(d.QueryRowContext(ctx, `
-		SELECT id, username, password_enc, COALESCE(password_hash, ''), is_admin, enabled, created_at
+		SELECT id, username, password_enc, COALESCE(password_hash, ''), is_admin, enabled, session_version, created_at
 		FROM users WHERE id = ?`, id))
 }
 
 // SetUserFlags enables/disables an account and sets its admin bit.
 func (d *DB) SetUserFlags(ctx context.Context, id string, enabled, admin bool) error {
-	res, err := d.ExecContext(ctx, `
-		UPDATE users SET enabled = ?, is_admin = ?, updated_at = ? WHERE id = ?`,
-		boolInt(enabled), boolInt(admin), time.Now().Unix(), id)
+	// Disabling must revoke outstanding sessions; a demotion is picked up from
+	// the DB by requireSession, so the user can stay signed in as a normal
+	// account (and does not lose their place).
+	q := `UPDATE users SET enabled = ?, is_admin = ?, updated_at = ? WHERE id = ?`
+	if !enabled {
+		q = `UPDATE users SET enabled = ?, is_admin = ?, session_version = session_version + 1,
+			updated_at = ? WHERE id = ?`
+	}
+	res, err := d.ExecContext(ctx, q, boolInt(enabled), boolInt(admin), time.Now().Unix(), id)
 	if err != nil {
 		return err
 	}
@@ -146,14 +155,14 @@ func (d *DB) CountEnabledAdmins(ctx context.Context) (int, error) {
 // FindUserByUsername looks a user up case-insensitively.
 func (d *DB) FindUserByUsername(ctx context.Context, username string) (*User, error) {
 	return d.scanUser(d.QueryRowContext(ctx, `
-		SELECT id, username, password_enc, COALESCE(password_hash, ''), is_admin, enabled, created_at
+		SELECT id, username, password_enc, COALESCE(password_hash, ''), is_admin, enabled, session_version, created_at
 		FROM users WHERE username = ? COLLATE NOCASE`, username))
 }
 
 // FindUserByAPIKeyHash resolves an API key digest to its owner.
 func (d *DB) FindUserByAPIKeyHash(ctx context.Context, hash string) (*User, error) {
 	return d.scanUser(d.QueryRowContext(ctx, `
-		SELECT u.id, u.username, u.password_enc, COALESCE(u.password_hash, ''), u.is_admin, u.enabled, u.created_at
+		SELECT u.id, u.username, u.password_enc, COALESCE(u.password_hash, ''), u.is_admin, u.enabled, u.session_version, u.created_at
 		FROM users u
 		JOIN api_keys k ON k.user_id = u.id
 		WHERE k.key_hash = ? AND k.revoked_at IS NULL`, hash))
@@ -164,7 +173,7 @@ func (d *DB) scanUser(row *sql.Row) (*User, error) {
 		u   User
 		enc []byte
 	)
-	err := row.Scan(&u.ID, &u.Username, &enc, &u.PasswordHash, &u.IsAdmin, &u.Enabled, &u.CreatedAt)
+	err := row.Scan(&u.ID, &u.Username, &enc, &u.PasswordHash, &u.IsAdmin, &u.Enabled, &u.SessionVersion, &u.CreatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -175,10 +184,23 @@ func (d *DB) scanUser(row *sql.Row) (*User, error) {
 	return &u, nil
 }
 
-// TouchAPIKey records last use without blocking the request path meaningfully.
+// TouchAPIKey records last use, at most once every five minutes. A read-only
+// stream authenticated by an API key must not take SQLite's immediate write
+// lock on every range request.
 func (d *DB) TouchAPIKey(ctx context.Context, hash string) error {
-	_, err := d.ExecContext(ctx, `UPDATE api_keys SET last_used_at = ? WHERE key_hash = ?`,
-		time.Now().Unix(), hash)
+	now := time.Now().Unix()
+	var last sql.NullInt64
+	err := d.QueryRowContext(ctx, `SELECT last_used_at FROM api_keys WHERE key_hash = ?`, hash).Scan(&last)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		return err
+	}
+	if last.Valid && now-last.Int64 < 300 {
+		return nil
+	}
+	_, err = d.ExecContext(ctx, `UPDATE api_keys SET last_used_at = ? WHERE key_hash = ?`, now, hash)
 	return err
 }
 
@@ -278,12 +300,13 @@ func (d *DB) UpsertTrack(ctx context.Context, t Track) error {
 	now := time.Now().Unix()
 	_, err := d.ExecContext(ctx, `
 		INSERT INTO tracks (
-			id, album_id, artist_id, title, sort_title, track_number, disc_number, year, genre,
+			id, album_id, artist_id, album_artist_id, title, sort_title, track_number, disc_number, year, genre,
 			duration_ms, bitrate, sample_rate, channels, bit_depth, format, file_path,
 			file_mtime, file_size, replaygain_track_db, created_at, updated_at
-		) VALUES (?, NULLIF(?, ''), NULLIF(?, ''), ?, ?, ?, ?, NULLIF(?, 0), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		) VALUES (?, NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), ?, ?, ?, ?, NULLIF(?, 0), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			album_id = excluded.album_id, artist_id = excluded.artist_id,
+			album_artist_id = excluded.album_artist_id,
 			title = excluded.title, sort_title = excluded.sort_title,
 			track_number = excluded.track_number, disc_number = excluded.disc_number,
 			year = excluded.year, genre = excluded.genre,
@@ -293,7 +316,7 @@ func (d *DB) UpsertTrack(ctx context.Context, t Track) error {
 			file_path = excluded.file_path, file_mtime = excluded.file_mtime,
 			file_size = excluded.file_size, replaygain_track_db = excluded.replaygain_track_db,
 			updated_at = excluded.updated_at`,
-		t.ID, t.AlbumID, t.ArtistID, t.Title, t.SortTitle, t.TrackNumber, t.DiscNumber, t.Year, t.Genre,
+		t.ID, t.AlbumID, t.ArtistID, t.AlbumArtistID, t.Title, t.SortTitle, t.TrackNumber, t.DiscNumber, t.Year, t.Genre,
 		t.DurationMS, t.Bitrate, t.SampleRate, t.Channels, t.BitDepth, t.Format, t.FilePath,
 		t.FileMTime, t.FileSize, nullableFloat(t.ReplayGainDB), now, now)
 	return err
@@ -457,7 +480,7 @@ const (
 )
 
 // ListAlbums implements getAlbumList / getAlbumList2 ordering modes.
-func (d *DB) ListAlbums(ctx context.Context, kind AlbumListType, size, offset, fromYear, toYear int, genre string) ([]Album, error) {
+func (d *DB) ListAlbums(ctx context.Context, kind AlbumListType, size, offset, fromYear, toYear int, genre, userID string) ([]Album, error) {
 	if size <= 0 || size > 500 {
 		size = 50
 	}
@@ -511,8 +534,11 @@ func (d *DB) ListAlbums(ctx context.Context, kind AlbumListType, size, offset, f
 		     al.name COLLATE NOCASE LIMIT ? OFFSET ?`
 		args = []any{size, offset}
 	case AlbumStarred:
-		q = albumSelect + ` WHERE al.starred_at IS NOT NULL ORDER BY al.starred_at DESC LIMIT ? OFFSET ?`
-		args = []any{size, offset}
+		q = albumSelect + `
+			JOIN user_annotations ua ON ua.item_id = al.id AND ua.kind = 'album'
+			WHERE ua.user_id = ? AND ua.starred_at IS NOT NULL
+			ORDER BY ua.starred_at DESC LIMIT ? OFFSET ?`
+		args = []any{userID, size, offset}
 	case AlbumRandom:
 		q = albumSelect + ` ORDER BY RANDOM() LIMIT ? OFFSET ?`
 		args = []any{size, offset}
@@ -670,17 +696,29 @@ func (d *DB) LastModified(ctx context.Context) int64 {
 	return v.Int64
 }
 
-// Starred returns starred artists, albums, and tracks for getStarred2.
-func (d *DB) Starred(ctx context.Context) ([]Artist, []Album, []Track, error) {
-	artists, err := d.ListArtists(ctx, true)
+// Starred returns the user's starred artists, albums, and tracks.
+func (d *DB) Starred(ctx context.Context, userID string) ([]Artist, []Album, []Track, error) {
+	artists, err := d.queryArtists(ctx, `
+		SELECT ar.id, ar.name, ar.sort_name, ar.cover_art, ua.starred_at,
+		       (SELECT COUNT(*) FROM albums al WHERE al.artist_id = ar.id)
+		FROM artists ar
+		JOIN user_annotations ua ON ua.item_id = ar.id AND ua.kind = 'artist'
+		WHERE ua.user_id = ? AND ua.starred_at IS NOT NULL
+		ORDER BY ua.starred_at DESC`, userID)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	albums, err := d.queryAlbums(ctx, albumSelect+` WHERE al.starred_at IS NOT NULL ORDER BY al.starred_at DESC`)
+	albums, err := d.queryAlbums(ctx, albumSelect+`
+		JOIN user_annotations ua ON ua.item_id = al.id AND ua.kind = 'album'
+		WHERE ua.user_id = ? AND ua.starred_at IS NOT NULL
+		ORDER BY ua.starred_at DESC`, userID)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	tracks, err := d.queryTracks(ctx, trackSelect+` WHERE t.starred_at IS NOT NULL ORDER BY t.starred_at DESC`)
+	tracks, err := d.queryTracks(ctx, trackSelect+`
+		JOIN user_annotations ua ON ua.item_id = t.id AND ua.kind = 'track'
+		WHERE ua.user_id = ? AND ua.starred_at IS NOT NULL
+		ORDER BY ua.starred_at DESC`, userID)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -689,8 +727,62 @@ func (d *DB) Starred(ctx context.Context) ([]Artist, []Album, []Track, error) {
 
 // ---------------------------------------------------------- annotations ----
 
-// SetStar stars/unstars an artist, album, or track.
-func (d *DB) SetStar(ctx context.Context, kind, id string, starred bool) error {
+// Annotation is one user's rating/star for an item.
+type Annotation struct {
+	Rating    int
+	StarredAt *int64
+}
+
+// Annotations loads a user's annotations for a set of item ids of one kind.
+func (d *DB) Annotations(ctx context.Context, userID, kind string, ids []string) (map[string]Annotation, error) {
+	out := make(map[string]Annotation, len(ids))
+	if userID == "" || len(ids) == 0 {
+		return out, nil
+	}
+	// SQLite's default host-parameter limit is 999; a long playlist would
+	// otherwise fail the whole decoration and silently show global values.
+	const chunk = 500
+	for start := 0; start < len(ids); start += chunk {
+		end := start + chunk
+		if end > len(ids) {
+			end = len(ids)
+		}
+		part := ids[start:end]
+		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(part)), ",")
+		args := make([]any, 0, len(part)+2)
+		args = append(args, userID, kind)
+		for _, id := range part {
+			args = append(args, id)
+		}
+		rows, err := d.QueryContext(ctx,
+			`SELECT item_id, rating, starred_at FROM user_annotations
+			 WHERE user_id = ? AND kind = ? AND item_id IN (`+placeholders+`)`, args...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var (
+				id      string
+				rating  int
+				starred sql.NullInt64
+			)
+			if err := rows.Scan(&id, &rating, &starred); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			out[id] = Annotation{Rating: rating, StarredAt: scanInt64Ptr(starred)}
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		rows.Close()
+	}
+	return out, nil
+}
+
+// SetStar sets or clears a user's star for an artist, album, or track.
+func (d *DB) SetStar(ctx context.Context, userID, kind, id string, starred bool) error {
 	var table string
 	switch kind {
 	case "track":
@@ -702,36 +794,52 @@ func (d *DB) SetStar(ctx context.Context, kind, id string, starred bool) error {
 	default:
 		return fmt.Errorf("unknown star kind %q", kind)
 	}
+	if userID == "" {
+		return fmt.Errorf("star requires a user")
+	}
+	var exists int
+	if err := d.QueryRowContext(ctx, `SELECT 1 FROM `+table+` WHERE id = ?`, id).Scan(&exists); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		return err
+	}
 	var val any
 	if starred {
 		val = time.Now().Unix()
 	}
-	res, err := d.ExecContext(ctx, `UPDATE `+table+` SET starred_at = ? WHERE id = ?`, val, id)
-	if err != nil {
-		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
-	}
-	return nil
+	_, err := d.ExecContext(ctx, `
+		INSERT INTO user_annotations (user_id, kind, item_id, starred_at)
+		VALUES (?, ?, ?, ?)
+		ON CONFLICT(user_id, kind, item_id) DO UPDATE SET starred_at = excluded.starred_at`,
+		userID, kind, id, val)
+	return err
 }
 
-// SetRating sets a 0..5 rating on a track.
-func (d *DB) SetRating(ctx context.Context, trackID string, rating int) error {
+// SetRating sets a 0..5 per-user rating on a track.
+func (d *DB) SetRating(ctx context.Context, userID, trackID string, rating int) error {
 	if rating < 0 {
 		rating = 0
 	}
 	if rating > 5 {
 		rating = 5
 	}
-	res, err := d.ExecContext(ctx, `UPDATE tracks SET rating = ? WHERE id = ?`, rating, trackID)
-	if err != nil {
+	if userID == "" {
+		return fmt.Errorf("rating requires a user")
+	}
+	var exists int
+	if err := d.QueryRowContext(ctx, `SELECT 1 FROM tracks WHERE id = ?`, trackID).Scan(&exists); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
-	}
-	return nil
+	_, err := d.ExecContext(ctx, `
+		INSERT INTO user_annotations (user_id, kind, item_id, rating)
+		VALUES (?, 'track', ?, ?)
+		ON CONFLICT(user_id, kind, item_id) DO UPDATE SET rating = excluded.rating`,
+		userID, trackID, rating)
+	return err
 }
 
 // RecordScrobble increments play counts and writes a playback event.
@@ -768,12 +876,13 @@ func (d *DB) RecordScrobbleCounted(ctx context.Context, eventID, userID, trackID
 			existingID      string
 			existingPlayed  int64
 			existingCounted int
+			existingWasSkip int
 		)
 		err := tx.QueryRowContext(ctx, `
-			SELECT id, played_ms, counted FROM playback_events
+			SELECT id, played_ms, counted, was_skipped FROM playback_events
 			WHERE user_id = ? AND track_id = ? AND started_at >= ?
 			ORDER BY started_at DESC LIMIT 1`,
-			userID, trackID, now-mergeWindow).Scan(&existingID, &existingPlayed, &existingCounted)
+			userID, trackID, now-mergeWindow).Scan(&existingID, &existingPlayed, &existingCounted, &existingWasSkip)
 
 		if err == nil {
 			played := existingPlayed
@@ -783,8 +892,8 @@ func (d *DB) RecordScrobbleCounted(ctx context.Context, eventID, userID, trackID
 			ratio, skipped := completion(played, duration)
 			if _, err := tx.ExecContext(ctx, `
 				UPDATE playback_events
-				SET played_ms = ?, completion_ratio = ?, was_skipped = ?
-				WHERE id = ?`, played, ratio, boolInt(skipped), existingID); err != nil {
+				SET played_ms = ?, completion_ratio = ?, was_skipped = ?, last_report_at = ?
+				WHERE id = ?`, played, ratio, boolInt(skipped), now, existingID); err != nil {
 				return err
 			}
 			if submission && existingCounted == 0 {
@@ -796,6 +905,16 @@ func (d *DB) RecordScrobbleCounted(ctx context.Context, eventID, userID, trackID
 					return err
 				}
 				counted = true
+			} else if submission && existingCounted == 1 && existingWasSkip == 1 && !skipped {
+				// A client reported a skip, then resumed and finished the
+				// same track. Move the counter from skip to play instead of
+				// leaving a completed listen suppressed forever.
+				if _, err := tx.ExecContext(ctx, `
+					UPDATE tracks SET skip_count = MAX(0, skip_count - 1),
+						play_count = play_count + 1, last_played_at = ? WHERE id = ?`,
+					now, trackID); err != nil {
+					return err
+				}
 			}
 			return nil
 		}
@@ -806,9 +925,9 @@ func (d *DB) RecordScrobbleCounted(ctx context.Context, eventID, userID, trackID
 		ratio, skipped := completion(playedMS, duration)
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO playback_events (id, user_id, track_id, started_at, played_ms,
-				track_duration_ms, completion_ratio, was_skipped, session_id, counted)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
-			eventID, userID, trackID, now, playedMS, duration, ratio, boolInt(skipped), sessionID); err != nil {
+				track_duration_ms, completion_ratio, was_skipped, session_id, counted, last_report_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+			eventID, userID, trackID, now, playedMS, duration, ratio, boolInt(skipped), sessionID, now); err != nil {
 			return err
 		}
 		if !submission {
@@ -832,6 +951,14 @@ func completion(playedMS, durationMS int64) (float64, bool) {
 	ratio := 0.0
 	if durationMS > 0 {
 		ratio = float64(playedMS) / float64(durationMS)
+	}
+	// A client can report a position past the end (or a longer duration than
+	// the scanner probed); completion is a 0..1 fraction.
+	if ratio > 1 {
+		ratio = 1
+	}
+	if ratio < 0 {
+		ratio = 0
 	}
 	// A bare scrobble carries no position; treat it as a completed play rather
 	// than a skip.
@@ -866,6 +993,13 @@ func (d *DB) ScanStatus(ctx context.Context) (*ScanStatus, error) {
 	s.LastScan = scanInt64Ptr(last)
 	s.StartedAt = scanInt64Ptr(started)
 	return &s, nil
+}
+
+// ResetScanRunning clears a stale in-progress flag left by a crash or SIGKILL.
+// It is called once at startup before any scan can begin.
+func (d *DB) ResetScanRunning(ctx context.Context) error {
+	_, err := d.ExecContext(ctx, `UPDATE scan_state SET scanning = 0 WHERE id = 1 AND scanning <> 0`)
+	return err
 }
 
 // SetScanRunning toggles the scanning flag and start time.
@@ -919,6 +1053,17 @@ func (d *DB) SavePlayQueue(ctx context.Context, userID string, trackIDs []string
 	})
 }
 
+// ClearPlayQueue empties a user's saved queue, including its cursor metadata.
+func (d *DB) ClearPlayQueue(ctx context.Context, userID string) error {
+	return d.InTx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM play_queue WHERE user_id = ?`, userID); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `DELETE FROM play_queue_meta WHERE user_id = ?`, userID)
+		return err
+	})
+}
+
 // GetPlayQueue returns the stored queue in order plus its cursor.
 func (d *DB) GetPlayQueue(ctx context.Context, userID string) ([]Track, int, int64, error) {
 	tracks, err := d.queryTracks(ctx, trackSelect+`
@@ -953,15 +1098,24 @@ func (d *DB) PlayQueueChangedAt(ctx context.Context, userID string) (int64, erro
 	return changed, err
 }
 
-// SetNowPlaying upserts the current track for getNowPlaying.
+// SetNowPlaying replaces a user's current track. The previous row is deleted in
+// the same transaction: a user is playing exactly one song, and leaving the old
+// row behind made getNowPlaying show the same person twice (and the wrong
+// "current" track) for five minutes.
 func (d *DB) SetNowPlaying(ctx context.Context, userID, trackID, client string, positionMS int64) error {
-	_, err := d.ExecContext(ctx, `
-		INSERT INTO now_playing (user_id, track_id, started_at, position_ms, client)
-		VALUES (?, ?, ?, ?, ?)
-		ON CONFLICT(user_id, track_id) DO UPDATE SET started_at = excluded.started_at,
-			position_ms = excluded.position_ms, client = excluded.client`,
-		userID, trackID, time.Now().Unix(), positionMS, client)
-	return err
+	return d.InTx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx,
+			`DELETE FROM now_playing WHERE user_id = ? AND track_id <> ?`, userID, trackID); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `
+			INSERT INTO now_playing (user_id, track_id, started_at, position_ms, client)
+			VALUES (?, ?, ?, ?, ?)
+			ON CONFLICT(user_id, track_id) DO UPDATE SET started_at = excluded.started_at,
+				position_ms = excluded.position_ms, client = excluded.client`,
+			userID, trackID, time.Now().Unix(), positionMS, client)
+		return err
+	})
 }
 
 // NowPlayingEntry is a now-playing row joined with track data.
@@ -1070,7 +1224,7 @@ func (d *DB) CountTracks(ctx context.Context) (int, error) {
 // FindUserByID loads a user by primary key.
 func (d *DB) FindUserByID(ctx context.Context, id string) (*User, error) {
 	row := d.QueryRowContext(ctx, `
-		SELECT id, username, password_enc, COALESCE(password_hash, ''), is_admin, enabled, created_at
+		SELECT id, username, password_enc, COALESCE(password_hash, ''), is_admin, enabled, session_version, created_at
 		FROM users WHERE id = ?`, id)
 	return d.scanUser(row)
 }

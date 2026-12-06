@@ -55,6 +55,10 @@ type Authenticator struct {
 	// HTTP. Subsonic's `p=` is a plaintext password (hex or raw), so it is
 	// only safe behind TLS.
 	AllowInsecureLegacy bool
+	// TrustProxy makes X-Forwarded-Proto trustworthy. It must stay false when
+	// the process is exposed directly, or a client can spoof the header to
+	// unlock the legacy p= gate.
+	TrustProxy bool
 	// Now is injectable for tests.
 	Now func() time.Time
 }
@@ -163,7 +167,7 @@ func (a *Authenticator) Authenticate(r *http.Request) (*Principal, error) {
 	}
 
 	if legacy := q.Get("p"); legacy != "" {
-		if !a.AllowInsecureLegacy && !requestIsHTTPS(r) {
+		if !a.AllowInsecureLegacy && !requestIsHTTPS(r, a.TrustProxy) {
 			return nil, fmt.Errorf("%w: legacy p= requires HTTPS (set SONCORE_ALLOW_INSECURE_LEGACY=true to override)", ErrInvalidCredentials)
 		}
 		// OpenSubsonic clients send p=enc:<hex>; older ones send bare hex,
@@ -270,11 +274,11 @@ func first(q map[string][]string, key string) string {
 	return ""
 }
 
-func requestIsHTTPS(r *http.Request) bool {
+func requestIsHTTPS(r *http.Request, trustProxy bool) bool {
 	if r.TLS != nil {
 		return true
 	}
-	return strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+	return trustProxy && strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
 }
 
 func md5Hex(password, salt string) (string, error) {

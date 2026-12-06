@@ -14,6 +14,8 @@ type TrackBrowse struct {
 	ArtistID string
 	AlbumID  string
 	Starred  bool
+	// UserID scopes the starred filter; stars are per user.
+	UserID string
 	// Sort is one of title (default), artist, album, newest, plays.
 	Sort   string
 	Limit  int
@@ -71,7 +73,11 @@ func (d *DB) BrowseTracks(ctx context.Context, f TrackBrowse) ([]Track, int, err
 		args = append(args, f.AlbumID)
 	}
 	if f.Starred {
-		where = append(where, "t.starred_at IS NOT NULL")
+		where = append(where, `EXISTS (
+			SELECT 1 FROM user_annotations ua
+			WHERE ua.user_id = ? AND ua.kind = 'track' AND ua.item_id = t.id
+			  AND ua.starred_at IS NOT NULL)`)
+		args = append(args, f.UserID)
 	}
 
 	from := `FROM tracks t
