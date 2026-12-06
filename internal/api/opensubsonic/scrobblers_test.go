@@ -68,6 +68,9 @@ func TestScrobblerLinkFlow(t *testing.T) {
 	if !strings.Contains(link, "token=tok-abc") {
 		t.Fatalf("auth url = %q", link)
 	}
+	if !strings.Contains(link, "cb=") {
+		t.Fatalf("auth url does not carry a callback: %q", link)
+	}
 
 	// The callback comes from last.fm without our session cookie. Do not
 	// follow the redirect: we assert on the Location itself.
@@ -111,7 +114,7 @@ func TestScrobbleIsForwardedOnce(t *testing.T) {
 
 	// Link the account directly (the flow is covered above).
 	ctx := context.Background()
-	if _, err := e.handler.Scrobbler.ConnectURL(ctx, "user-1"); err != nil {
+	if _, err := e.handler.Scrobbler.ConnectURL(ctx, "user-1", "https://example.test/api/scrobblers/lastfm/callback"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.handler.Scrobbler.CompleteConnect(ctx, "tok-abc"); err != nil {
@@ -143,7 +146,7 @@ func TestSkippedPlayIsNotScrobbled(t *testing.T) {
 	defer srv.Close()
 	cookie := e.login(t)
 	ctx := context.Background()
-	if _, err := e.handler.Scrobbler.ConnectURL(ctx, "user-1"); err != nil {
+	if _, err := e.handler.Scrobbler.ConnectURL(ctx, "user-1", "https://example.test/api/scrobblers/lastfm/callback"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.handler.Scrobbler.CompleteConnect(ctx, "tok-abc"); err != nil {
@@ -200,5 +203,24 @@ func TestScrobblerManualToken(t *testing.T) {
 	})
 	if status != http.StatusBadRequest {
 		t.Fatalf("invalid token status %d, want 400", status)
+	}
+}
+
+func TestLastFMCallbackUsesPublicURL(t *testing.T) {
+	e := newTestEnv(t)
+	srv := e.enableScrobbler(t)
+	defer srv.Close()
+	cookie := e.login(t)
+	e.handler.Cfg.PublicURL = "https://music.example/"
+
+	status, raw := e.apiDo(t, http.MethodPost, "/api/scrobblers/lastfm/connect", cookie, map[string]any{})
+	if status != http.StatusOK {
+		t.Fatalf("connect status %d: %s", status, raw)
+	}
+	body := decodeMap(t, raw)
+	link, _ := body["url"].(string)
+	want := "cb=https%3A%2F%2Fmusic.example%2Fapi%2Fscrobblers%2Flastfm%2Fcallback"
+	if !strings.Contains(link, want) {
+		t.Fatalf("auth url = %q, want %q", link, want)
 	}
 }

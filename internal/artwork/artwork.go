@@ -44,6 +44,9 @@ type Cache struct {
 
 	mu    sync.Mutex
 	locks map[string]*sync.Mutex
+	// ffmpegSem bounds concurrent resize processes; two is enough for a
+	// household and keeps the N150 free for streaming.
+	ffmpegSem chan struct{}
 
 	// Online fallback. Disabled by default so tests and offline installs never
 	// touch the network; main enables it when SONCORE_ONLINE_ART is on.
@@ -63,11 +66,23 @@ func New(dir, ffmpegPath string) (*Cache, error) {
 		dir:        dir,
 		ffmpeg:     ffmpegPath,
 		locks:      map[string]*sync.Mutex{},
+		ffmpegSem:  make(chan struct{}, 2),
 		now:        time.Now,
 		deezerBase: "https://api.deezer.com",
 		itunesBase: "https://itunes.apple.com",
 	}, nil
 }
+
+func (c *Cache) acquireFFmpeg(ctx context.Context) bool {
+	select {
+	case c.ffmpegSem <- struct{}{}:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
+func (c *Cache) releaseFFmpeg() { <-c.ffmpegSem }
 
 // EnableOnline turns on the external cover fallback (Deezer, then iTunes).
 // Artwork is fetched once per album and cached on disk; failures are cached
@@ -110,7 +125,7 @@ func (c *Cache) Ensure(ctx context.Context, albumID, trackPath string) (string, 
 
 	if data, ext, err := embeddedPicture(trackPath); err == nil && len(data) > 0 {
 		dst := filepath.Join(c.dir, albumID+ext)
-		if err := os.WriteFile(dst, data, 0o640); err != nil {
+		if err := writeFileAtomic(dst, data, 0o640); err != nil {
 			return "", fmt.Errorf("write embedded art: %w", err)
 		}
 		return dst, nil
@@ -148,7 +163,7 @@ func (c *Cache) EnsureAlbum(ctx context.Context, albumID, trackPath, artist, alb
 		return "", ErrNotFound
 	}
 	dst := filepath.Join(c.dir, albumID+".jpg")
-	if err := os.WriteFile(dst, data, 0o640); err != nil {
+	if err := writeFileAtomic(dst, data, 0o640); err != nil {
 		return "", fmt.Errorf("write online art: %w", err)
 	}
 	_ = os.Remove(marker)
@@ -175,29 +190,68 @@ func (c *Cache) ResizedAlbum(ctx context.Context, albumID, trackPath, artist, al
 }
 
 func (c *Cache) resizedBase(ctx context.Context, albumID, base string, size int) (string, error) {
-	if size <= 0 || size > 1200 {
+	if size <= 0 {
 		return base, nil
 	}
 	if strings.HasSuffix(base, ".svg") {
 		return base, nil
 	}
 
+	// Serialise per (album, size): two concurrent requests used to run ffmpeg
+	// against the same destination, and a killed process left a truncated file
+	// that was then served forever.
+	unlock := c.lock(fmt.Sprintf("%s:%d", albumID, size))
+	defer unlock()
+
 	dst := filepath.Join(c.dir, fmt.Sprintf("%s_%d.jpg", albumID, size))
-	if _, err := os.Stat(dst); err == nil {
+	if st, err := os.Stat(dst); err == nil && st.Size() > 0 {
 		return dst, nil
 	}
 
+	tmp, err := os.CreateTemp(c.dir, fmt.Sprintf("%s-%d-*.jpg", albumID, size))
+	if err != nil {
+		return base, fmt.Errorf("resize cover temp: %w", err)
+	}
+	tmpName := tmp.Name()
+	tmp.Close()
+	defer os.Remove(tmpName) // no-op after a successful rename
+
+	if !c.acquireFFmpeg(ctx) {
+		return base, ctx.Err()
+	}
+	defer c.releaseFFmpeg()
 	cmd := exec.CommandContext(ctx, c.ffmpeg,
+		"-threads", "1", "-filter_threads", "1",
 		"-y", "-v", "error", "-i", base,
 		"-vf", fmt.Sprintf("scale=%d:%d:force_original_aspect_ratio=decrease", size, size),
-		"-q:v", "3", dst)
+		"-q:v", "3", tmpName)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return base, fmt.Errorf("resize cover: %w (%s)", err, strings.TrimSpace(string(out)))
+	}
+	if st, err := os.Stat(tmpName); err != nil || st.Size() == 0 {
+		return base, fmt.Errorf("resize cover: ffmpeg produced no output")
+	}
+	if err := os.Rename(tmpName, dst); err != nil {
+		return base, fmt.Errorf("commit cover: %w", err)
 	}
 	return dst, nil
 }
 
+// findBase returns the cached original for an album. Only real image extensions
+// count: the `<id>.noart` negative marker and temp files must never be served
+// as cover art, or the online fallback can never be retried.
 func (c *Cache) findBase(albumID string) string {
+	// Cached originals are written as `<albumID><ext>` with a lower-case
+	// extension, so the common case is a handful of stats instead of a full
+	// directory scan on the hot cover path.
+	for _, ext := range folderExts {
+		p := filepath.Join(c.dir, albumID+ext)
+		if st, err := os.Stat(p); err == nil && !st.IsDir() && st.Size() > 0 {
+			return p
+		}
+	}
+	// Fallback for a cache written by an older version or a manual copy with
+	// mixed case. The whitelist still excludes `.noart` and temp files.
 	entries, err := os.ReadDir(c.dir)
 	if err != nil {
 		return ""
@@ -207,9 +261,13 @@ func (c *Cache) findBase(albumID string) string {
 			continue
 		}
 		name := e.Name()
-		if strings.HasPrefix(name, albumID+".") {
-			return filepath.Join(c.dir, name)
+		if !strings.HasPrefix(name, albumID+".") {
+			continue
 		}
+		if !contains(folderExts, strings.ToLower(filepath.Ext(name))) {
+			continue
+		}
+		return filepath.Join(c.dir, name)
 	}
 	return ""
 }
@@ -292,28 +350,78 @@ func contains(list []string, v string) bool {
 	return false
 }
 
+// writeFileAtomic writes through a temp file and renames, so a crash or a
+// concurrent reader never observes a half-written cover.
+func writeFileAtomic(dst string, data []byte, perm os.FileMode) error {
+	tmp, err := os.CreateTemp(filepath.Dir(dst), ".art-*.tmp")
+	if err != nil {
+		return err
+	}
+	name := tmp.Name()
+	defer os.Remove(name)
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Chmod(name, perm); err != nil {
+		return err
+	}
+	return os.Rename(name, dst)
+}
+
 func copyFile(src, dst string) error {
 	in, err := os.Open(src)
 	if err != nil {
 		return err
 	}
 	defer in.Close()
-	out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o640)
+	tmp, err := os.CreateTemp(filepath.Dir(dst), ".art-*.tmp")
 	if err != nil {
 		return err
 	}
-	if _, err := out.ReadFrom(in); err != nil {
-		out.Close()
+	name := tmp.Name()
+	defer os.Remove(name)
+	if _, err := tmp.ReadFrom(in); err != nil {
+		tmp.Close()
 		return err
 	}
-	return out.Close()
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Chmod(name, 0o640); err != nil {
+		return err
+	}
+	return os.Rename(name, dst)
 }
 
-// SizeFromParam validates a client-supplied size query parameter.
+// allowedSizes are the only resized variants the cache will create. Without an
+// allowlist one client can ask for every size from 1 to 1200 and fill the data
+// volume with a thousand files per album.
+var allowedSizes = []int{96, 160, 256, 300, 400, 512, 600, 1200}
+
+// SizeFromParam validates a client-supplied size query parameter and snaps it
+// to the nearest allowed variant. 0 means "serve the original".
 func SizeFromParam(raw string) int {
 	n, err := strconv.Atoi(raw)
-	if err != nil || n < 0 {
+	if err != nil || n <= 0 {
 		return 0
+	}
+	best := allowedSizes[0]
+	bestDiff := absInt(n - best)
+	for _, size := range allowedSizes[1:] {
+		if d := absInt(n - size); d < bestDiff {
+			best, bestDiff = size, d
+		}
+	}
+	return best
+}
+
+func absInt(n int) int {
+	if n < 0 {
+		return -n
 	}
 	return n
 }

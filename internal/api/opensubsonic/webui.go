@@ -3,6 +3,7 @@ package opensubsonic
 import (
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -45,17 +46,39 @@ func (h *Handler) webLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Bound the cost before touching Argon2id. The limiter never reveals
+	// whether the username exists: both the lockout and the credential error
+	// are generic.
+	ip := clientIP(r, h.Cfg.TrustProxy)
+	limiter := h.loginLimits()
+	key := loginKey(ip, req.Username)
+	if wait, ok := limiter.allow(key); !ok {
+		seconds := int(wait.Seconds()) + 1
+		w.Header().Set("Retry-After", strconv.Itoa(seconds))
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "too many attempts; try again later"})
+		return
+	}
+	if !limiter.acquire(r.Context()) {
+		w.Header().Set("Retry-After", "5")
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "server busy; try again shortly"})
+		return
+	}
+	defer limiter.release()
+
 	user, err := h.Auth.AuthenticateWeb(r.Context(), req.Username, req.Password)
 	if err != nil {
-		h.Log.Warn("web login failed", "user", req.Username, "ip", clientIP(r, h.Cfg.TrustProxy))
+		limiter.fail(key)
+		h.Log.Warn("web login failed", "user", req.Username, "ip", ip)
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid credentials"})
 		return
 	}
+	limiter.reset(key)
 
 	token, err := auth.SignJWT(h.Cfg.SecretKey, auth.Claims{
 		Sub:   user.ID,
 		Name:  user.Username,
 		Admin: user.IsAdmin,
+		Ver:   user.SessionVersion,
 	}, h.Cfg.SessionTTL)
 	if err != nil {
 		h.Log.Error("sign session", "err", err)
@@ -68,7 +91,7 @@ func (h *Handler) webLogin(w http.ResponseWriter, r *http.Request) {
 		Value:    token,
 		Path:     "/",
 		HttpOnly: true,
-		Secure:   requestIsSecure(r),
+		Secure:   requestIsSecure(r, h.Cfg.TrustProxy),
 		SameSite: http.SameSiteStrictMode,
 		MaxAge:   int(h.Cfg.SessionTTL / time.Second),
 	})
@@ -100,13 +123,23 @@ func (h *Handler) webMe(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "session expired"})
 		return
 	}
+	// /api/webui/me is mounted outside requireSession for compatibility, so it
+	// must repeat the account re-check instead of trusting the token payload.
+	user, err := h.DB.GetUserByID(r.Context(), claims.Sub)
+	if err != nil || !user.Enabled || user.SessionVersion != claims.Ver {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "session expired"})
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"user": userView{ID: claims.Sub, Username: claims.Name, Admin: claims.Admin},
+		"user": userView{ID: user.ID, Username: user.Username, Admin: user.IsAdmin},
 	})
 }
 
-func requestIsSecure(r *http.Request) bool {
-	return r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+func requestIsSecure(r *http.Request, trustProxy bool) bool {
+	if r.TLS != nil {
+		return true
+	}
+	return trustProxy && strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

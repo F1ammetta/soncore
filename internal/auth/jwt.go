@@ -18,8 +18,11 @@ type Claims struct {
 	Sub   string `json:"sub"`   // user id
 	Name  string `json:"name"`  // username
 	Admin bool   `json:"admin"` // is_admin
-	Iat   int64  `json:"iat"`
-	Exp   int64  `json:"exp"`
+	// Ver is the user's session_version at issue time. A password change (or
+	// any credential update) bumps it, which revokes outstanding tokens.
+	Ver int64 `json:"ver"`
+	Iat int64 `json:"iat"`
+	Exp int64 `json:"exp"`
 }
 
 var (

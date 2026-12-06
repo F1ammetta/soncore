@@ -56,6 +56,11 @@ type Config struct {
 	// TrustProxy enables X-Forwarded-* / X-Real-IP handling.
 	TrustProxy bool
 
+	// PublicURL is the external base URL (for example https://music.example).
+	// It is used for Last.fm callbacks and other links that leave the server.
+	// Empty derives the URL from the incoming request.
+	PublicURL string
+
 	// AllowInsecureLegacy permits the plaintext Subsonic `p=` parameter over
 	// cleartext HTTP. Only enable for local debugging.
 	AllowInsecureLegacy bool
@@ -73,6 +78,10 @@ type Config struct {
 	// ScanWorkers is the metadata parse concurrency. Defaults to NumCPU/2,
 	// minimum 1, so streaming never stutters during a scan.
 	ScanWorkers int
+
+	// AllowMassDelete disables the destructive-scan guard. It exists only for
+	// the deliberate case of emptying or replacing a library.
+	AllowMassDelete bool
 
 	// AnalyzeOnStart queues a backfill of unanalyzed tracks at boot.
 	AnalyzeOnStart bool
@@ -147,10 +156,12 @@ func Load() (*Config, error) {
 		DBPath:              filepath.Join(absData, "soncore.db"),
 		CacheDir:            filepath.Join(absData, "cache"),
 		TrustProxy:          envBool("SONCORE_TRUST_PROXY", false),
+		PublicURL:           strings.TrimRight(env("SONCORE_PUBLIC_URL", ""), "/"),
 		AllowInsecureLegacy: envBool("SONCORE_ALLOW_INSECURE_LEGACY", false),
 		DefaultFormat:       strings.ToLower(env("SONCORE_DEFAULT_FORMAT", "json")),
-		ScanInterval:        envDuration("SONCORE_SCAN_INTERVAL", 6*time.Hour),
+		ScanInterval:        envDuration("SONCORE_SCAN_INTERVAL", time.Minute),
 		ScanOnStart:         envBool("SONCORE_SCAN_ON_START", true),
+		AllowMassDelete:     envBool("SONCORE_ALLOW_MASS_DELETE", false),
 		ScanWorkers:         envInt("SONCORE_SCAN_WORKERS", max(1, runtime.NumCPU()/2)),
 		AnalyzeOnStart:      envBool("SONCORE_ANALYZE_ON_START", true),
 		AnalyzeWorkers:      envInt("SONCORE_ANALYZE_WORKERS", 1),
@@ -235,13 +246,17 @@ func resolveSecretKey(dataDir string) ([]byte, error) {
 func decodeKey(s string) ([]byte, error) {
 	// Try hex first (64 chars for 32 bytes).
 	if len(s) == 64 {
-		if b, err := hex.DecodeString(s); err == nil {
-			return checkKeyLen(b)
+		if b, err := hex.DecodeString(s); err == nil && len(b) == 32 {
+			return b, nil
 		}
 	}
+	// A successful base64 decode is only an answer when it yields exactly 32
+	// bytes. A raw 32+ character key such as "abcdefghijklmnopqrstuvwxyz123456"
+	// is itself valid base64 (decoding to 24 bytes); returning that error would
+	// make the raw-string fallback unreachable.
 	for _, enc := range []*base64.Encoding{base64.StdEncoding, base64.RawStdEncoding, base64.URLEncoding, base64.RawURLEncoding} {
-		if b, err := enc.DecodeString(s); err == nil {
-			return checkKeyLen(b)
+		if b, err := enc.DecodeString(s); err == nil && len(b) == 32 {
+			return b, nil
 		}
 	}
 	if len(s) >= 32 {

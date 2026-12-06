@@ -68,7 +68,9 @@ func (h *Handler) createUser(w http.ResponseWriter, r *http.Request, p *auth.Pri
 	h.Log.Info("user created", "by", p.User.Username, "username", username, "admin", user.IsAdmin)
 
 	// Materialise the new account's playlists immediately, like /api/users.
+	h.bg.Add(1)
 	go func(id string) {
+		defer h.bg.Done()
 		genCtx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
 		if err := h.generateRecommendations(genCtx, id); err != nil {
@@ -264,7 +266,7 @@ func (h *Handler) getChatMessages(w http.ResponseWriter, r *http.Request, _ *aut
 	if since <= 0 {
 		since = time.Now().Add(-5 * time.Minute).Unix()
 	}
-	messages, err := h.DB.ListChatMessages(r.Context(), since, q.int("count", 20))
+	messages, err := h.DB.ListChatMessages(r.Context(), since, clampLimit(q.int("count", 20), 200))
 	if err != nil {
 		h.fail(w, r, err)
 		return

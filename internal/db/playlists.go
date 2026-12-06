@@ -126,6 +126,37 @@ func (d *DB) GetPlaylist(ctx context.Context, id string) (*Playlist, []Track, er
 	return &p, tracks, nil
 }
 
+// GetPlaylistMeta loads the playlist row and its totals without joining every
+// track. The recommendation card only needs name/count/duration/cover.
+func (d *DB) GetPlaylistMeta(ctx context.Context, id string) (*Playlist, error) {
+	var p Playlist
+	var generated int
+	err := d.QueryRowContext(ctx, `
+		SELECT p.id, p.name, p.comment, COALESCE(u.username, ''), p.is_dynamic,
+		       (SELECT COUNT(*) FROM playlist_items i WHERE i.playlist_id = p.id),
+		       (SELECT COALESCE(SUM(t.duration_ms), 0) FROM playlist_items i
+		          JOIN tracks t ON t.id = i.track_id WHERE i.playlist_id = p.id),
+		       p.created_at, p.updated_at,
+		       CASE WHEN r.id IS NOT NULL THEN 1 ELSE 0 END,
+		       COALESCE(r.refresh_interval_mins, 0),
+		       COALESCE(r.generated_at, 0)
+		FROM playlists p
+		LEFT JOIN users u ON u.id = p.user_id
+		LEFT JOIN recommendation_playlists r ON r.playlist_id = p.id
+		WHERE p.id = ?`, id).
+		Scan(&p.ID, &p.Name, &p.Comment, &p.Owner, &p.IsDynamic,
+			&p.SongCount, &p.DurationMS, &p.CreatedAt, &p.UpdatedAt,
+			&generated, &p.RefreshIntervalMins, &p.GeneratedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	p.Generated = generated != 0
+	return &p, nil
+}
+
 // CreatePlaylist inserts a playlist and its initial items.
 func (d *DB) CreatePlaylist(ctx context.Context, id, userID, name, comment string, trackIDs []string) error {
 	now := time.Now().Unix()
@@ -141,9 +172,17 @@ func (d *DB) CreatePlaylist(ctx context.Context, id, userID, name, comment strin
 }
 
 // UpdatePlaylist applies a rename/comment and an add/remove item patch.
-func (d *DB) UpdatePlaylist(ctx context.Context, id, name, comment string, addIDs []string, removeIndices []int) error {
+//
+// Ownership is enforced here rather than in the handler so every caller gets
+// the same rule: a non-admin may only touch their own playlist, and another
+// user's id is reported as ErrNotFound (never "forbidden", which would leak
+// that the playlist exists).
+func (d *DB) UpdatePlaylist(ctx context.Context, id, userID string, admin bool, name, comment string, addIDs []string, removeIndices []int) error {
 	now := time.Now().Unix()
 	return d.InTx(ctx, func(tx *sql.Tx) error {
+		if err := checkPlaylistOwner(ctx, tx, id, userID, admin); err != nil {
+			return err
+		}
 		if name != "" {
 			if _, err := tx.ExecContext(ctx, `UPDATE playlists SET name = ? WHERE id = ?`, name, id); err != nil {
 				return err
@@ -172,13 +211,49 @@ func (d *DB) UpdatePlaylist(ctx context.Context, id, name, comment string, addID
 	})
 }
 
-// DeletePlaylist removes a playlist (items cascade).
-func (d *DB) DeletePlaylist(ctx context.Context, id string) error {
-	res, err := d.ExecContext(ctx, `DELETE FROM playlists WHERE id = ?`, id)
+// DeletePlaylist removes a playlist (items cascade). See UpdatePlaylist for
+// the ownership rule.
+func (d *DB) DeletePlaylist(ctx context.Context, id, userID string, admin bool) error {
+	q := `DELETE FROM playlists WHERE id = ?`
+	args := []any{id}
+	if !admin {
+		q += ` AND user_id = ?`
+		args = append(args, userID)
+	}
+	res, err := d.ExecContext(ctx, q, args...)
 	if err != nil {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// checkPlaylistOwner rejects a mutation unless the caller owns the playlist or
+// is an admin. A missing row is ErrNotFound, not a permission error.
+func checkPlaylistOwner(ctx context.Context, tx *sql.Tx, id, userID string, admin bool) error {
+	var (
+		owner     sql.NullString
+		generated int
+	)
+	err := tx.QueryRowContext(ctx, `
+		SELECT p.user_id, CASE WHEN r.id IS NOT NULL THEN 1 ELSE 0 END
+		FROM playlists p
+		LEFT JOIN recommendation_playlists r ON r.playlist_id = p.id
+		WHERE p.id = ?`, id).Scan(&owner, &generated)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if admin {
+		return nil
+	}
+	if !owner.Valid || owner.String != userID || generated != 0 {
+		// Recommendation playlists are rewritten by the scheduler; a client
+		// edit would be lost on the next refresh (and race it).
 		return ErrNotFound
 	}
 	return nil
@@ -254,14 +329,18 @@ func (d *DB) FirstAlbumIDByArtist(ctx context.Context, artistID string) (string,
 	return id, err
 }
 
-// TopSongsByArtist returns an artist's most played songs.
-func (d *DB) TopSongsByArtist(ctx context.Context, artistName string, count int) ([]Track, error) {
+// TopSongsByArtist returns the caller's most played songs by an artist.
+// Ranking uses that user's playback_events, not the global counter, so one
+// account's listening does not shape another's top list.
+func (d *DB) TopSongsByArtist(ctx context.Context, artistName string, count int, userID string) ([]Track, error) {
 	if count <= 0 || count > 500 {
 		count = 50
 	}
 	return d.queryTracks(ctx, trackSelect+`
 		WHERE ar.name = ? COLLATE NOCASE
-		ORDER BY t.play_count DESC, t.title COLLATE NOCASE LIMIT ?`, artistName, count)
+		ORDER BY (SELECT COUNT(*) FROM playback_events e
+		          WHERE e.track_id = t.id AND e.user_id = ? AND e.counted = 1) DESC,
+		         t.title COLLATE NOCASE LIMIT ?`, artistName, userID, count)
 }
 
 // TracksByGenre pages through a genre.

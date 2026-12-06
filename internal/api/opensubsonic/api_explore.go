@@ -50,43 +50,51 @@ func (h *Handler) apiExplore(w http.ResponseWriter, r *http.Request) {
 
 	ctx := r.Context()
 
-	// Pick the space. A quick vector count decides the default so an install
-	// without a CLAP model still gets a map.
-	embeddings, err := h.DB.AllTrackEmbeddings(ctx)
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-		return
-	}
-	acoustic, err := h.DB.AllTrackVectors(ctx)
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-		return
-	}
-
+	// Pick the space with a cheap COUNT, before deserialising a single vector.
 	space := requested
 	if space != "acoustic" && space != "embedding" {
 		space = "acoustic"
-		if len(embeddings) > 0 {
+		if n, err := h.DB.CountTrackEmbeddings(ctx); err == nil && n > 0 {
 			space = "embedding"
 		}
 	}
-	vectors := acoustic
+
+	// The cache answers most requests; looking it up first avoids loading the
+	// entire vector store (hundreds of MB at scale) for a hit.
+	if !refresh {
+		if cached, ok := h.exploreLookup(space); ok {
+			writeJSON(w, http.StatusOK, cached)
+			return
+		}
+	}
+
+	// Serialise cache-miss projections: concurrent refreshes used to each
+	// allocate the full centred/deflated matrices and could OOM the N150.
+	h.exploreBuild.Lock()
+	defer h.exploreBuild.Unlock()
+	if !refresh {
+		if cached, ok := h.exploreLookup(space); ok {
+			writeJSON(w, http.StatusOK, cached)
+			return
+		}
+	}
+
+	var vectors map[string][]float32
+	var err error
 	if space == "embedding" {
-		if len(embeddings) == 0 {
+		vectors, err = h.DB.AllTrackEmbeddings(ctx)
+		if err == nil && len(vectors) == 0 {
 			writeJSON(w, http.StatusConflict, map[string]string{
 				"error": "no embeddings on this server; use space=acoustic",
 			})
 			return
 		}
-		vectors = embeddings
+	} else {
+		vectors, err = h.DB.AllTrackVectors(ctx)
 	}
-
-	key := space
-	if !refresh {
-		if cached, ok := h.exploreLookup(key); ok {
-			writeJSON(w, http.StatusOK, cached)
-			return
-		}
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
 	}
 
 	tracks, features, err := h.DB.TracksWithFeatures(ctx)
@@ -121,8 +129,14 @@ func (h *Handler) apiExplore(w http.ResponseWriter, r *http.Request) {
 		inputs = append(inputs, in)
 	}
 
+	if err := ctx.Err(); err != nil {
+		return
+	}
 	start := time.Now()
-	result := explore.Project(inputs)
+	result, err := explore.ProjectContext(ctx, inputs)
+	if err != nil {
+		return
+	}
 	h.Log.Info("explore projection", "space", space, "points", len(result.Points),
 		"candidates", len(inputs), "clusters", len(result.Clusters),
 		"pc1", result.Explained.X, "pc2", result.Explained.Y,
@@ -139,7 +153,7 @@ func (h *Handler) apiExplore(w http.ResponseWriter, r *http.Request) {
 		Axes:        result.Axes,
 		Clusters:    result.Clusters,
 	}
-	h.exploreStore(key, payload)
+	h.exploreStore(space, payload)
 	writeJSON(w, http.StatusOK, payload)
 }
 

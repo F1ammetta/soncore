@@ -29,6 +29,9 @@ type mixInput struct {
 	BPMMax              *float64 `json:"bpmMax"`
 	DiversityFactor     *float64 `json:"diversityFactor"`
 	RefreshIntervalMins *int     `json:"refreshIntervalMins"`
+	// ClearFilters explicitly removes every numeric filter. A partial PATCH
+	// that only renames a mix must preserve the stored ranges.
+	ClearFilters *bool `json:"clearFilters"`
 }
 
 type mixStepJSON struct {
@@ -152,10 +155,22 @@ func (h *Handler) apiUpdateMix(w http.ResponseWriter, r *http.Request) {
 	if in.IncludeArtistIDs != nil {
 		existing.IncludeArtistIDs = in.IncludeArtistIDs
 	}
-	existing.EnergyMin = in.EnergyMin
-	existing.EnergyMax = in.EnergyMax
-	existing.BPMMin = in.BPMMin
-	existing.BPMMax = in.BPMMax
+	if in.ClearFilters != nil && *in.ClearFilters {
+		existing.EnergyMin, existing.EnergyMax = nil, nil
+		existing.BPMMin, existing.BPMMax = nil, nil
+	}
+	if in.EnergyMin != nil {
+		existing.EnergyMin = in.EnergyMin
+	}
+	if in.EnergyMax != nil {
+		existing.EnergyMax = in.EnergyMax
+	}
+	if in.BPMMin != nil {
+		existing.BPMMin = in.BPMMin
+	}
+	if in.BPMMax != nil {
+		existing.BPMMax = in.BPMMax
+	}
 	if in.DiversityFactor != nil {
 		existing.DiversityFactor = *in.DiversityFactor
 	}
@@ -294,8 +309,13 @@ func (h *Handler) generateMix(ctx context.Context, m db.Mix, count int) ([]mixSt
 		if len(allowedArtists) > 0 && !allowedArtists[t.ArtistID] && !seedArtists[t.ArtistID] {
 			continue
 		}
-		vec := embeddings[t.ID]
-		if len(vec) == 0 {
+		// One space for the whole pool. Mixing 512-d CLAP vectors with 22-d
+		// acoustic descriptors made every fallback track score 0 (length
+		// mismatch) and effectively random.
+		var vec []float32
+		if space == "embedding" {
+			vec = embeddings[t.ID]
+		} else {
 			vec = acoustic[t.ID]
 		}
 		if len(vec) == 0 {
@@ -328,13 +348,14 @@ func (h *Handler) generateMix(ctx context.Context, m db.Mix, count int) ([]mixSt
 	}
 
 	params := mix.Params{
-		Count:      count,
-		Diversity:  m.DiversityFactor,
-		SeedTracks: seeds,
-		MinBPM:     m.BPMMin,
-		MaxBPM:     m.BPMMax,
-		MinEnergy:  m.EnergyMin,
-		MaxEnergy:  m.EnergyMax,
+		Count:         count,
+		Diversity:     m.DiversityFactor,
+		SeedTracks:    seeds,
+		MinBPM:        m.BPMMin,
+		MaxBPM:        m.BPMMax,
+		MinEnergy:     m.EnergyMin,
+		MaxEnergy:     m.EnergyMax,
+		MaxCandidates: 800,
 	}
 
 	steps := mix.Build(pool, params)
@@ -539,7 +560,9 @@ func (h *Handler) StartMixRefresher(ctx context.Context, every time.Duration) {
 	if every <= 0 {
 		every = 10 * time.Minute
 	}
+	h.bg.Add(1)
 	go func() {
+		defer h.bg.Done()
 		ticker := time.NewTicker(every)
 		defer ticker.Stop()
 		for {

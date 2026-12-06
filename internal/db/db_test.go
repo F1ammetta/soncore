@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"testing"
 )
@@ -89,10 +90,10 @@ func TestLibraryRoundTrip(t *testing.T) {
 	}
 
 	// Star + starred
-	if err := d.SetStar(ctx, "track", "t1", true); err != nil {
+	if err := d.SetStar(ctx, "u1", "track", "t1", true); err != nil {
 		t.Fatal(err)
 	}
-	_, _, tracks, err := d.Starred(ctx)
+	_, _, tracks, err := d.Starred(ctx, "u1")
 	if err != nil || len(tracks) != 1 {
 		t.Fatalf("starred: %d tracks, err=%v", len(tracks), err)
 	}
@@ -117,10 +118,18 @@ func TestLibraryRoundTrip(t *testing.T) {
 	if err != nil || pl.Name != "Night" || len(items) != 1 {
 		t.Fatalf("playlist: %+v items=%d err=%v", pl, len(items), err)
 	}
-	if err := d.UpdatePlaylist(ctx, "p1", "", "", []string{"t1"}, nil); err != nil {
+	if err := d.UpdatePlaylist(ctx, "p1", "u1", false, "", "", []string{"t1"}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.DeletePlaylist(ctx, "p1"); err != nil {
+	// Another user must not be able to mutate it, and the failure must look
+	// like "not found" rather than leaking that the playlist exists.
+	if err := d.UpdatePlaylist(ctx, "p1", "u2", false, "Hijacked", "", nil, nil); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("cross-user update err = %v, want ErrNotFound", err)
+	}
+	if err := d.DeletePlaylist(ctx, "p1", "u2", false); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("cross-user delete err = %v, want ErrNotFound", err)
+	}
+	if err := d.DeletePlaylist(ctx, "p1", "u1", false); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -156,7 +165,7 @@ func TestAlbumListModes(t *testing.T) {
 		AlbumNewest, AlbumRecent, AlbumFrequent, AlbumHighest,
 		AlbumAlphabeticalByName, AlbumAlphabeticalByArtist, AlbumRandom,
 	} {
-		albums, err := d.ListAlbums(ctx, kind, 10, 0, 0, 0, "")
+		albums, err := d.ListAlbums(ctx, kind, 10, 0, 0, 0, "", "")
 		if err != nil {
 			t.Fatalf("%s: %v", kind, err)
 		}
@@ -166,10 +175,10 @@ func TestAlbumListModes(t *testing.T) {
 	}
 
 	// Year and genre filters.
-	if albums, err := d.ListAlbums(ctx, AlbumByYear, 10, 0, 2000, 2030, ""); err != nil || len(albums) != 1 {
+	if albums, err := d.ListAlbums(ctx, AlbumByYear, 10, 0, 2000, 2030, "", ""); err != nil || len(albums) != 1 {
 		t.Fatalf("byYear: %d albums, err=%v", len(albums), err)
 	}
-	if albums, err := d.ListAlbums(ctx, AlbumByGenre, 10, 0, 0, 0, "k-pop"); err != nil || len(albums) != 1 {
+	if albums, err := d.ListAlbums(ctx, AlbumByGenre, 10, 0, 0, 0, "k-pop", ""); err != nil || len(albums) != 1 {
 		t.Fatalf("byGenre: %d albums, err=%v", len(albums), err)
 	}
 
@@ -182,7 +191,7 @@ func TestAlbumListModes(t *testing.T) {
 		t.Fatalf("queue: n=%d current=%d position=%d err=%v", len(queue), current, position, err)
 	}
 
-	if _, err := d.ListAlbums(ctx, "bogus", 10, 0, 0, 0, ""); err == nil {
+	if _, err := d.ListAlbums(ctx, "bogus", 10, 0, 0, 0, "", ""); err == nil {
 		t.Fatal("expected error for unknown list type")
 	}
 }

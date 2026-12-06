@@ -72,9 +72,10 @@ type Analyzer struct {
 	running  atomic.Int64
 	lastErr  atomic.Pointer[string]
 
-	startOnce sync.Once
-	stopOnce  sync.Once
-	wg        sync.WaitGroup
+	startOnce  sync.Once
+	stopOnce   sync.Once
+	wg         sync.WaitGroup
+	triggering atomic.Bool
 }
 
 type job struct {
@@ -120,6 +121,25 @@ func (a *Analyzer) Start(ctx context.Context) {
 			a.wg.Add(1)
 			go a.worker(ctx)
 		}
+		// Enqueue is lossy, and a scan can finish long after the boot
+		// backfill. Drain "needs analysis" periodically instead of relying on
+		// a restart to find the tracks the queue dropped.
+		a.wg.Add(1)
+		go func() {
+			defer a.wg.Done()
+			ticker := time.NewTicker(2 * time.Minute)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-a.stop:
+					return
+				case <-ticker.C:
+					a.Trigger(ctx)
+				}
+			}
+		}()
 	})
 }
 
@@ -131,18 +151,19 @@ func (a *Analyzer) Wait() { a.wg.Wait() }
 func (a *Analyzer) Stop() {
 	a.stopOnce.Do(func() { close(a.stop) })
 	a.wg.Wait()
+	a.embedMu.Lock()
 	if a.Embedder != nil {
-		a.embedMu.Lock()
 		a.Embedder.Close()
-		a.embedMu.Unlock()
 		a.Embedder = nil
 	}
+	a.embedMu.Unlock()
+
+	a.textMu.Lock()
 	if a.TextEmbedder != nil {
-		a.textMu.Lock()
 		a.TextEmbedder.Close()
-		a.textMu.Unlock()
 		a.TextEmbedder = nil
 	}
+	a.textMu.Unlock()
 }
 
 // storeVector keeps track_vectors in step with track_audio_features. A row
@@ -203,8 +224,15 @@ func (a *Analyzer) embedTrack(ctx context.Context, trackID, path string) {
 		return
 	}
 
+	// Hold the mutex across inference: Stop closes the session under the same
+	// lock, so an in-flight embedding cannot race teardown.
 	a.embedMu.Lock()
+	if a.Embedder == nil {
+		a.embedMu.Unlock()
+		return
+	}
 	vec, err := a.Embedder.Embed(path)
+	model := a.Embedder.Model()
 	a.embedMu.Unlock()
 
 	if err != nil {
@@ -213,7 +241,7 @@ func (a *Analyzer) embedTrack(ctx context.Context, trackID, path string) {
 		a.Log.Debug("embedding failed", "track", trackID, "path", path, "err", err)
 		return
 	}
-	if err := a.DB.UpsertTrackEmbedding(ctx, trackID, a.Embedder.Model(), vec); err != nil {
+	if err := a.DB.UpsertTrackEmbedding(ctx, trackID, model, vec); err != nil {
 		a.Log.Warn("persist embedding", "track", trackID, "err", err)
 		return
 	}
@@ -224,17 +252,21 @@ func (a *Analyzer) embedTrack(ctx context.Context, trackID, path string) {
 // audio embedding because the ONNX sessions are not safe for concurrent use.
 func (a *Analyzer) EmbedText(ctx context.Context, prompt string) ([]float32, error) {
 	// Prefer the dedicated text session; fall back to the combined handle when
-	// only that one has the text tower loaded.
+	// only that one has the text tower loaded. Both pointers are read and used
+	// under the same mutex Stop closes them with: a refresher must never enter
+	// ONNX inference while shutdown is tearing the session down.
+	a.textMu.Lock()
 	if a.TextEmbedder != nil {
-		a.textMu.Lock()
 		defer a.textMu.Unlock()
 		return a.TextEmbedder.EmbedText(prompt)
 	}
+	a.textMu.Unlock()
+
+	a.embedMu.Lock()
+	defer a.embedMu.Unlock()
 	if a.Embedder == nil {
 		return nil, dsp.ErrEmbeddingUnavailable
 	}
-	a.embedMu.Lock()
-	defer a.embedMu.Unlock()
 	return a.Embedder.EmbedText(prompt)
 }
 
@@ -242,15 +274,20 @@ func (a *Analyzer) EmbedText(ctx context.Context, prompt string) ([]float32, err
 // current model. It runs inline (not through the job queue) because it is a
 // single serialised producer anyway.
 func (a *Analyzer) BackfillEmbeddings(ctx context.Context) (int, error) {
+	a.embedMu.Lock()
 	if a.Embedder == nil {
+		a.embedMu.Unlock()
 		return 0, nil
 	}
+	model := a.Embedder.Model()
+	a.embedMu.Unlock()
+
 	const batch = 128
 	seen := make(map[string]struct{}, batch)
 	total := 0
 
 	for {
-		refs, err := a.DB.TracksNeedingEmbeddings(ctx, a.Embedder.Model(), batch)
+		refs, err := a.DB.TracksNeedingEmbeddings(ctx, model, batch)
 		if err != nil {
 			return total, err
 		}
@@ -283,6 +320,14 @@ func (a *Analyzer) Trigger(ctx context.Context) {
 	if !a.Available() {
 		return
 	}
+	// A scan completion, the periodic ticker and the boot call can coincide.
+	// One catch-up at a time is enough; a second pass would only re-scan the
+	// same rows.
+	if !a.triggering.CompareAndSwap(false, true) {
+		return
+	}
+	defer a.triggering.Store(false)
+
 	if n, err := a.DB.InvalidateOutdatedAnalysis(ctx); err != nil {
 		if !errors.Is(err, context.Canceled) {
 			a.Log.Warn("invalidate outdated analysis", "err", err)
@@ -307,8 +352,15 @@ func (a *Analyzer) Trigger(ctx context.Context) {
 		a.Log.Info("queued tracks for analysis", "count", n)
 	}
 
-	if a.Embedder != nil {
-		if dropped, err := a.DB.DeleteStaleEmbeddings(ctx, a.Embedder.Model()); err != nil {
+	a.embedMu.Lock()
+	emb := a.Embedder
+	var model string
+	if emb != nil {
+		model = emb.Model()
+	}
+	a.embedMu.Unlock()
+	if emb != nil {
+		if dropped, err := a.DB.DeleteStaleEmbeddings(ctx, model); err != nil {
 			a.Log.Warn("drop stale embeddings", "err", err)
 		} else if dropped > 0 {
 			a.Log.Info("dropped embeddings from a different model", "count", dropped)
@@ -436,11 +488,18 @@ func (a *Analyzer) process(ctx context.Context, j job) {
 		return
 	}
 
-	// A malformed-but-decodable file can yield zero duration; treat it as a
-	// failure so it is retried rather than stored as garbage.
+	// A malformed-but-decodable file can yield zero duration. Retrying it
+	// forever is worse than recording a permanent skip: the file will not get
+	// more audio on the next boot.
 	if features.DurationMS <= 0 {
-		a.failed.Add(1)
-		a.Log.Warn("analysis produced no duration", "track", j.TrackID, "path", j.Path)
+		if uerr := a.DB.UpsertAudioFeatures(context.WithoutCancel(ctx), db.AudioFeatures{
+			TrackID:  j.TrackID,
+			Analyzer: "unsupported:no-duration",
+		}); uerr != nil {
+			a.Log.Warn("record zero-duration skip", "track", j.TrackID, "err", uerr)
+		}
+		a.skipped.Add(1)
+		a.Log.Debug("analysis skipped: no duration", "track", j.TrackID, "path", j.Path)
 		return
 	}
 
@@ -454,9 +513,7 @@ func (a *Analyzer) process(ctx context.Context, j job) {
 		return
 	}
 	a.storeVector(writeCtx, j.TrackID, &row)
-	if a.Embedder != nil {
-		a.embedTrack(writeCtx, j.TrackID, j.Path)
-	}
+	a.embedTrack(writeCtx, j.TrackID, j.Path)
 	a.analyzed.Add(1)
 	a.Log.Debug("analyzed",
 		"track", j.TrackID,

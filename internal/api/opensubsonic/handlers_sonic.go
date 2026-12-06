@@ -60,7 +60,7 @@ func (h *Handler) neighbours(ctx context.Context, seed db.VectorBlob, space vect
 // A track that exists but has not been analysed yields an empty `sonicMatch`
 // rather than an error: the library may still be analysing, and clients handle
 // an empty list gracefully.
-func (h *Handler) getSonicSimilarTracks(w http.ResponseWriter, r *http.Request, _ *auth.Principal, q params) {
+func (h *Handler) getSonicSimilarTracks(w http.ResponseWriter, r *http.Request, p *auth.Principal, q params) {
 	id := q.str("id", "")
 	if id == "" {
 		WriteError(w, r, ErrMissingParameter, "Required parameter is missing: id", h.Cfg.DefaultFormat)
@@ -91,6 +91,7 @@ func (h *Handler) getSonicSimilarTracks(w http.ResponseWriter, r *http.Request, 
 		h.fail(w, r, err)
 		return
 	}
+	h.annotateChildren(ctx, p.User.ID, matches)
 
 	env := NewEnvelope()
 	env.SonicMatch = matches
@@ -101,7 +102,7 @@ func (h *Handler) getSonicSimilarTracks(w http.ResponseWriter, r *http.Request, 
 // a bounded greedy walk from startSongId towards endSongId through the kNN
 // graph. The contract is that the first entry is the start and the last is the
 // end, so a direct jump is used when the walk cannot improve.
-func (h *Handler) findSonicPath(w http.ResponseWriter, r *http.Request, _ *auth.Principal, q params) {
+func (h *Handler) findSonicPath(w http.ResponseWriter, r *http.Request, p *auth.Principal, q params) {
 	startID := q.str("startSongId", "")
 	endID := q.str("endSongId", "")
 	if startID == "" || endID == "" {
@@ -131,6 +132,7 @@ func (h *Handler) findSonicPath(w http.ResponseWriter, r *http.Request, _ *auth.
 		h.fail(w, r, err)
 		return
 	}
+	h.annotateChildren(ctx, p.User.ID, path)
 
 	env := NewEnvelope()
 	env.SonicMatch = path
@@ -138,16 +140,16 @@ func (h *Handler) findSonicPath(w http.ResponseWriter, r *http.Request, _ *auth.
 }
 
 // getSimilarSongs is the legacy (pre-ID3) variant: same ranking, old envelope.
-func (h *Handler) getSimilarSongs(w http.ResponseWriter, r *http.Request, _ *auth.Principal, q params) {
-	h.similarSongs(w, r, q, false)
+func (h *Handler) getSimilarSongs(w http.ResponseWriter, r *http.Request, p *auth.Principal, q params) {
+	h.similarSongs(w, r, p, q, false)
 }
 
 // getSimilarSongs2 is the ID3 variant.
-func (h *Handler) getSimilarSongs2(w http.ResponseWriter, r *http.Request, _ *auth.Principal, q params) {
-	h.similarSongs(w, r, q, true)
+func (h *Handler) getSimilarSongs2(w http.ResponseWriter, r *http.Request, p *auth.Principal, q params) {
+	h.similarSongs(w, r, p, q, true)
 }
 
-func (h *Handler) similarSongs(w http.ResponseWriter, r *http.Request, q params, modern bool) {
+func (h *Handler) similarSongs(w http.ResponseWriter, r *http.Request, p *auth.Principal, q params, modern bool) {
 	id := q.str("id", "")
 	if id == "" {
 		WriteError(w, r, ErrMissingParameter, "Required parameter is missing: id", h.Cfg.DefaultFormat)
@@ -162,12 +164,13 @@ func (h *Handler) similarSongs(w http.ResponseWriter, r *http.Request, q params,
 		return
 	}
 
-	tracks, err := h.similarTracks(ctx, track, count)
+	tracks, err := h.similarTracks(ctx, track, count, p.User.ID)
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
 
+	h.annotateTracks(ctx, p.User.ID, tracks)
 	out := &Songs{Songs: make([]Child, 0, len(tracks))}
 	for _, t := range tracks {
 		out.Songs = append(out.Songs, toChild(t))
@@ -210,7 +213,7 @@ func (h *Handler) sonicMatches(ctx context.Context, id string, seed db.VectorBlo
 
 // similarTracks returns full tracks for getSimilarSongs{,2}, falling back to
 // album/artist neighbours when a track has no vector at all.
-func (h *Handler) similarTracks(ctx context.Context, seed *db.Track, count int) ([]db.Track, error) {
+func (h *Handler) similarTracks(ctx context.Context, seed *db.Track, count int, uid string) ([]db.Track, error) {
 	blob, space, err := h.spaceSeed(ctx, seed.ID)
 	if err == nil {
 		hits, err := h.neighbours(ctx, blob, space, count+1)
@@ -256,7 +259,7 @@ func (h *Handler) similarTracks(ctx context.Context, seed *db.Track, count int) 
 		}
 	}
 	if seed.ArtistName != "" {
-		if artistTracks, err := h.DB.TopSongsByArtist(ctx, seed.ArtistName, count*2); err == nil {
+		if artistTracks, err := h.DB.TopSongsByArtist(ctx, seed.ArtistName, count*2, uid); err == nil {
 			for _, t := range artistTracks {
 				if seen[t.ID] {
 					continue

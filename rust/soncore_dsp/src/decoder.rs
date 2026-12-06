@@ -190,7 +190,9 @@ pub fn decode(path: &str) -> Result<Decoded, String> {
     }
 
     if native_frames == 0 {
-        return Err("no audio decoded".to_string());
+        // A zero-byte or malformed file will never decode; retrying it every
+        // backfill burns CPU forever.
+        return Err("unsupported: no audio decoded".to_string());
     }
 
     let lufs = match loudness.as_mut() {

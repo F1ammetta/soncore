@@ -252,17 +252,18 @@ func (d *DB) TrackTaste(ctx context.Context, userID string) (map[string]TrackTas
 	now := time.Now().Unix()
 	rows, err := d.QueryContext(ctx, `
 		SELECT e.track_id,
-		       COUNT(*),
+		       COUNT(*) FILTER (WHERE e.counted = 1 OR e.played_ms > 0),
 		       COALESCE(AVG(CASE WHEN e.played_ms > 0 THEN e.completion_ratio END), 0),
 		       COALESCE(SUM(CASE WHEN e.played_ms > 0 THEN 1 ELSE 0 END), 0),
 		       SUM(e.was_skipped),
 		       MAX(e.started_at),
-		       COALESCE(SUM(CASE WHEN e.started_at > ? THEN 1 ELSE 0 END), 0),
+		       COUNT(*) FILTER (WHERE e.started_at > ? AND (e.counted = 1 OR e.played_ms > 0)),
 		       COALESCE(SUM(CASE WHEN e.was_skipped = 1 AND e.started_at > ? THEN 1 ELSE 0 END), 0),
-		       COALESCE(t.rating, 0),
-		       CASE WHEN t.starred_at IS NOT NULL THEN 1 ELSE 0 END
+		       COALESCE(ua.rating, 0),
+		       CASE WHEN ua.starred_at IS NOT NULL THEN 1 ELSE 0 END
 		FROM playback_events e
-		LEFT JOIN tracks t ON t.id = e.track_id
+		LEFT JOIN user_annotations ua
+		       ON ua.user_id = e.user_id AND ua.kind = 'track' AND ua.item_id = e.track_id
 		WHERE e.user_id = ?
 		GROUP BY e.track_id`, now-30*24*3600, now-14*24*3600, userID)
 	if err != nil {

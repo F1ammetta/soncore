@@ -128,6 +128,7 @@ depends on what the client reports. Details and workarounds:
 | [Decisions](docs/DECISIONS.md) | architecture decision records |
 | [Web UI](docs/WEBUI.md) | design and implemented pages |
 | [Client quirks](docs/CLIENT-QUIRKS.md) | playlist sync, formats, scrobbles |
+| [Changelog](CHANGELOG.md) | release history and migration notes |
 | [Backlog](docs/BACKLOG.md) | deferred work |
 | [PROJECT.md](PROJECT.md) | the complete project in one document |
 

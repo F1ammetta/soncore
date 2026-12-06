@@ -111,6 +111,10 @@ func Build(pool []Candidate, p Params) []Step {
 
 	selected := make([]int, 0, count)
 	used := make([]bool, len(candidates))
+	// penalty[i] is the maximum similarity to anything already picked. Update
+	// it once per pick instead of recomputing every pair in the inner loop;
+	// with 512-d vectors the old shape was O(count²·N·dim).
+	penalty := make([]float64, len(candidates))
 	for len(selected) < count && len(selected) < len(candidates) {
 		best := -1
 		bestScore := math.Inf(-1)
@@ -118,13 +122,7 @@ func Build(pool []Candidate, p Params) []Step {
 			if used[i] {
 				continue
 			}
-			penalty := 0.0
-			for _, j := range selected {
-				if s := similarity(candidates[i].Vector, candidates[j].Vector); s > penalty {
-					penalty = s
-				}
-			}
-			score := lambda*relevance[i] - (1-lambda)*penalty
+			score := lambda*relevance[i] - (1-lambda)*penalty[i]
 			if score > bestScore || (score == bestScore && best >= 0 && candidates[i].TrackID < candidates[best].TrackID) {
 				best, bestScore = i, score
 			}
@@ -134,6 +132,14 @@ func Build(pool []Candidate, p Params) []Step {
 		}
 		used[best] = true
 		selected = append(selected, best)
+		for i := range candidates {
+			if used[i] {
+				continue
+			}
+			if s := similarity(candidates[i].Vector, candidates[best].Vector); s > penalty[i] {
+				penalty[i] = s
+			}
+		}
 	}
 
 	return order(candidates, selected, relevance)

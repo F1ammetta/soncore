@@ -10,10 +10,12 @@ without a config file. See [deploy/soncore.env.example](../deploy/soncore.env.ex
 | `SONCORE_DATA_DIR` | `./data` | SQLite DB, secret key, caches |
 | `SONCORE_SECRET_KEY` | auto-generated | 32-byte key (hex/base64/raw) for AES-256-GCM |
 | `SONCORE_TRUST_PROXY` | `false` | Honour `X-Forwarded-*` / `X-Real-IP` |
+| `SONCORE_PUBLIC_URL` | *(derived from request)* | External base URL, e.g. `https://music.example`; used for Last.fm callbacks |
 | `SONCORE_DEFAULT_FORMAT` | `json` | Response format when `f` is absent (`json`/`xml`) |
 | `SONCORE_SCAN_ON_START` | `true` | Initial library scan |
-| `SONCORE_SCAN_INTERVAL` | `6h` | Periodic rescan (`0` disables) |
+| `SONCORE_SCAN_INTERVAL` | `1m` | Periodic quick scan (`0` disables; Navidrome-like 1m default) |
 | `SONCORE_SCAN_WORKERS` | `NumCPU/2` | Metadata parse concurrency |
+| `SONCORE_ALLOW_MASS_DELETE` | `false` | Allow a scan to prune when the music root yields no files or loses >80% of the library (unmounted-drive guard) |
 | `SONCORE_ANALYZE_ON_START` | `true` | Backfill analysis at boot |
 | `SONCORE_ANALYZE_WORKERS` | `1` | DSP workers (keep small on low-power boxes) |
 | `SONCORE_LYRICS_PROVIDERS` | `lrclib,netease,qq` | Lyrics waterfall order; `none` = local only |
@@ -47,7 +49,16 @@ without a config file. See [deploy/soncore.env.example](../deploy/soncore.env.ex
 
 ## Last.fm
 
-New Last.fm API accounts require Pro; an existing key keeps working. The
-callback URL belongs to the API account, so if it points elsewhere use the
-"paste token" fallback on the Connections page. Session keys are sealed with
-the server secret and scrobbles go through a retrying queue.
+New Last.fm API accounts require Pro; an existing key keeps working.
+
+Set the API account's callback to
+`https://your-host/api/scrobblers/lastfm/callback`. The server also sends a
+`cb` parameter built from `SONCORE_PUBLIC_URL`, or from the request host and
+`X-Forwarded-*` headers when that is unset. This makes the redirect work even
+when the API account is shared or its registered callback points elsewhere.
+
+The Connections page opens Last.fm in the same tab and returns to the callback,
+which completes the link and redirects to `/connections?lastfm=connected`. The
+“paste a token” field is a secondary fallback for a client/browser that cannot
+follow that redirect. Session keys are sealed with the server secret and
+scrobbles go through a retrying queue.

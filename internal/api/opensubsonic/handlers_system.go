@@ -73,7 +73,7 @@ func (h *Handler) getScanStatus(w http.ResponseWriter, r *http.Request, _ *auth.
 
 func (h *Handler) startScan(w http.ResponseWriter, r *http.Request, _ *auth.Principal, _ params) {
 	if h.Trigger != nil {
-		go h.Trigger()
+		h.Trigger()
 	}
 	h.getScanStatus(w, r, nil, params{})
 }

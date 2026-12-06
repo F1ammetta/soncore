@@ -417,12 +417,16 @@ type NowPlayingEntry struct {
 
 // PlayQueue is the getPlayQueue payload.
 type PlayQueue struct {
-	Current   string  `json:"current,omitempty" xml:"current,attr,omitempty"`
-	Position  int64   `json:"position,omitempty" xml:"position,attr,omitempty"`
-	Username  string  `json:"username" xml:"username,attr"`
-	Changed   string  `json:"changed" xml:"changed,attr"`
-	ChangedBy string  `json:"changedBy" xml:"changedBy,attr"`
-	Entries   []Child `json:"entry" xml:"entry"`
+	Current string `json:"current,omitempty" xml:"current,attr,omitempty"`
+	// CurrentIndex is the indexBasedQueue extension's cursor. It is a pointer
+	// so getPlayQueueByIndex can emit 0 (a valid cursor) while the legacy
+	// getPlayQueue omits the attribute entirely.
+	CurrentIndex *int    `json:"currentIndex,omitempty" xml:"currentIndex,attr,omitempty"`
+	Position     int64   `json:"position,omitempty" xml:"position,attr,omitempty"`
+	Username     string  `json:"username" xml:"username,attr"`
+	Changed      string  `json:"changed" xml:"changed,attr"`
+	ChangedBy    string  `json:"changedBy" xml:"changedBy,attr"`
+	Entries      []Child `json:"entry" xml:"entry"`
 }
 
 // Playlists wraps getPlaylists.

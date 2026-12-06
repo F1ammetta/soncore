@@ -45,7 +45,11 @@ func (h *Handler) serveAudio(w http.ResponseWriter, r *http.Request, q params, a
 
 	format := strings.ToLower(q.str("format", ""))
 	sourceSuffix := suffixFor(track.FilePath)
-	wantTranscode := format != "" && format != sourceSuffix
+	target, wantTranscode, reason := transcodeDecisionFor(
+		sourceSuffix, format, q.int("maxBitRate", 0), track.Bitrate)
+	if wantTranscode {
+		h.Log.Debug("transcode decision", "id", track.ID, "reason", reason, "target", target)
+	}
 
 	// The player's own parameters are the only view the server has into a
 	// "nothing plays" report: log them at debug level.
@@ -54,7 +58,7 @@ func (h *Handler) serveAudio(w http.ResponseWriter, r *http.Request, q params, a
 		"range", r.Header.Get("Range"), "client", q.str("c", ""))
 
 	if wantTranscode {
-		h.streamTranscoded(w, r, track, format, q.int("maxBitRate", 0), q.int64("offset", 0))
+		h.streamTranscoded(w, r, track, target, q.int("maxBitRate", 0), q.int64("offset", 0))
 		return
 	}
 
@@ -85,8 +89,39 @@ func (h *Handler) serveAudio(w http.ResponseWriter, r *http.Request, q params, a
 	http.ServeContent(w, r, filepath.Base(track.FilePath), st.ModTime(), f)
 }
 
+// transcodeDecisionFor is the single source of truth for direct-play vs
+// transcode. A maxBitRate cap is a transcode decision even when the container
+// already matches: serving a 320 kbps MP3 to a client that asked for 128 is the
+// bug this function exists to prevent.
+func transcodeDecisionFor(sourceSuffix, requested string, maxBitRate, sourceBitRate int) (target string, transcode bool, reason string) {
+	if requested != "" && requested != sourceSuffix {
+		return requested, true, "client requested " + requested
+	}
+	if maxBitRate > 0 && sourceBitRate > maxBitRate {
+		target = sourceSuffix
+		switch sourceSuffix {
+		case "mp3", "ogg", "opus", "aac", "m4a":
+			// Re-encode in the same container at the cap.
+		default:
+			// Lossless (or unsupported) sources cannot honour a bitrate cap
+			// in their own container; MP3 is the universal fallback.
+			target = "mp3"
+		}
+		return target, true, fmt.Sprintf("source bitrate %d kbps exceeds maxBitRate %d", sourceBitRate, maxBitRate)
+	}
+	return "", false, ""
+}
+
 func (h *Handler) streamTranscoded(w http.ResponseWriter, r *http.Request, track *db.Track, format string, maxBitRate int, offsetSec int64) {
-	args := []string{"-v", "error", "-nostdin"}
+	// A handful of ffmpeg processes is enough for a household; more would
+	// starve direct playback, scanning and the API on the N150.
+	if !h.acquireTranscode() {
+		WriteError(w, r, ErrGeneric, "Transcoder busy; try again shortly", h.Cfg.DefaultFormat)
+		return
+	}
+	defer h.releaseTranscode()
+
+	args := []string{"-v", "error", "-nostdin", "-threads", "1", "-filter_threads", "1"}
 	if offsetSec > 0 {
 		args = append(args, "-ss", strconv.FormatInt(offsetSec, 10))
 	}
@@ -116,6 +151,11 @@ func (h *Handler) streamTranscoded(w http.ResponseWriter, r *http.Request, track
 		}
 		args = append(args, "-c:a", "aac", "-b:a", strconv.Itoa(bitrate)+"k", "-f", "adts")
 		w.Header().Set("Content-Type", "audio/aac")
+	case "flac":
+		// Lossless cannot honour a bitrate cap, but an explicit flac request
+		// (or a same-format re-encode) must still work.
+		args = append(args, "-c:a", "flac", "-compression_level", "8", "-f", "flac")
+		w.Header().Set("Content-Type", "audio/flac")
 	default:
 		WriteError(w, r, ErrGeneric, "Unsupported transcode format: "+format, h.Cfg.DefaultFormat)
 		return
@@ -128,8 +168,8 @@ func (h *Handler) streamTranscoded(w http.ResponseWriter, r *http.Request, track
 		h.fail(w, r, err)
 		return
 	}
-	var stderr strings.Builder
-	cmd.Stderr = &stderr
+	stderr := &cappedBuffer{max: 32 << 10}
+	cmd.Stderr = stderr
 	if err := cmd.Start(); err != nil {
 		h.Log.Error("start ffmpeg", "err", err)
 		WriteError(w, r, ErrGeneric, "Transcoder unavailable", h.Cfg.DefaultFormat)
@@ -259,10 +299,11 @@ func (h *Handler) servePlaylistCover(w http.ResponseWriter, r *http.Request, id 
 	h.serveArtFileCached(w, r, path, fmt.Sprintf(`"pl-%s-%d"`, hash, size), collageCache)
 }
 
-// serveArtFile writes a cached image with the immutable caching policy covers
-// have always used.
+// serveArtFile writes an album/artist cover. The URL is not content-addressed
+// (it is just the album id), so it must revalidate: replacing a file's cover
+// would otherwise stay invisible for a year.
 func (h *Handler) serveArtFile(w http.ResponseWriter, r *http.Request, path, etag string) {
-	h.serveArtFileCached(w, r, path, etag, "public, max-age=31536000, immutable")
+	h.serveArtFileCached(w, r, path, etag, "public, max-age=0, must-revalidate")
 }
 
 func (h *Handler) serveArtFileCached(w http.ResponseWriter, r *http.Request, path, etag, cacheControl string) {
@@ -279,7 +320,12 @@ func (h *Handler) serveArtFileCached(w http.ResponseWriter, r *http.Request, pat
 	}
 	w.Header().Set("Content-Type", imageContentType(path))
 	w.Header().Set("Cache-Control", cacheControl)
-	w.Header().Set("ETag", etag)
+	if etag != "" {
+		// Fold the file stat into the validator so a regenerated image is a new
+		// ETag even when the URL stayed the same.
+		etag = strings.TrimSuffix(etag, `"`) + fmt.Sprintf("-%d-%d\"", st.ModTime().UnixNano(), st.Size())
+		w.Header().Set("ETag", etag)
+	}
 	http.ServeContent(w, r, filepath.Base(path), st.ModTime(), f)
 }
 
@@ -337,11 +383,13 @@ func (h *Handler) transcodeDecision(w http.ResponseWriter, r *http.Request, _ *a
 		return
 	}
 	format := strings.ToLower(q.str("format", ""))
-	decision := &TranscodeDecision{CanDirectPlay: true, CanTranscode: true}
-	if format != "" && format != suffixFor(track.FilePath) {
-		decision.CanDirectPlay = false
-		decision.TranscodeReason = "client requested " + format
-		decision.TranscodeParams = &TranscodeParams{Format: format, MaxBitRate: q.int("maxBitRate", 0)}
+	maxBitRate := q.int("maxBitRate", 0)
+	target, transcode, reason := transcodeDecisionFor(
+		suffixFor(track.FilePath), format, maxBitRate, track.Bitrate)
+	decision := &TranscodeDecision{CanDirectPlay: !transcode, CanTranscode: true}
+	if transcode {
+		decision.TranscodeReason = reason
+		decision.TranscodeParams = &TranscodeParams{Format: target, MaxBitRate: maxBitRate}
 	}
 	env := NewEnvelope()
 	env.TranscodeDecision = decision
@@ -360,6 +408,27 @@ func imageContentType(path string) string {
 		return "image/jpeg"
 	}
 }
+
+// cappedBuffer keeps ffmpeg's stderr bounded. A corrupt file can make ffmpeg
+// loop on errors for the lifetime of a stream; an unbounded strings.Builder
+// would grow with it.
+type cappedBuffer struct {
+	b   strings.Builder
+	max int
+}
+
+func (c *cappedBuffer) Write(p []byte) (int, error) {
+	if room := c.max - c.b.Len(); room > 0 {
+		if len(p) > room {
+			c.b.Write(p[:room])
+		} else {
+			c.b.Write(p)
+		}
+	}
+	return len(p), nil
+}
+
+func (c *cappedBuffer) String() string { return c.b.String() }
 
 func sanitizeFilename(s string) string {
 	s = strings.ReplaceAll(s, `"`, "'")

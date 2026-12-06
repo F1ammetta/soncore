@@ -81,6 +81,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           path: release
@@ -90,12 +91,29 @@ jobs:
           cd release
           sha256sum *.tar.gz > SHA256SUMS.txt
           cat SHA256SUMS.txt
+      - name: Prepare release notes
+        id: notes
+        run: |
+          if scripts/release-notes.sh "${GITHUB_REF_NAME}" > /tmp/release-notes.md; then
+            if [ -s /tmp/release-notes.md ]; then
+              echo "file=/tmp/release-notes.md" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "$GITHUB_REF_NAME" \
-            --generate-notes \
-            release/*.tar.gz release/SHA256SUMS.txt
+          if [ -n "${{ steps.notes.outputs.file }}" ]; then
+            gh release create "$GITHUB_REF_NAME" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "$GITHUB_REF_NAME" \
+              --notes-file "${{ steps.notes.outputs.file }}" \
+              release/*.tar.gz release/SHA256SUMS.txt
+          else
+            gh release create "$GITHUB_REF_NAME" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "$GITHUB_REF_NAME" \
+              --generate-notes \
+              release/*.tar.gz release/SHA256SUMS.txt
+          fi
