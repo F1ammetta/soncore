@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestLoadDefaultsAndKey(t *testing.T) {
@@ -37,6 +38,9 @@ func TestLoadDefaultsAndKey(t *testing.T) {
 	}
 	if cfg.PublicURL != "https://music.example" {
 		t.Fatalf("public url = %q", cfg.PublicURL)
+	}
+	if cfg.ScanInterval != time.Minute {
+		t.Fatalf("scan interval = %v, want 1m", cfg.ScanInterval)
 	}
 }
 

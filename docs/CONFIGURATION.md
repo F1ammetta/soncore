@@ -13,7 +13,7 @@ without a config file. See [deploy/soncore.env.example](../deploy/soncore.env.ex
 | `SONCORE_PUBLIC_URL` | *(derived from request)* | External base URL, e.g. `https://music.example`; used for Last.fm callbacks |
 | `SONCORE_DEFAULT_FORMAT` | `json` | Response format when `f` is absent (`json`/`xml`) |
 | `SONCORE_SCAN_ON_START` | `true` | Initial library scan |
-| `SONCORE_SCAN_INTERVAL` | `6h` | Periodic rescan (`0` disables) |
+| `SONCORE_SCAN_INTERVAL` | `1m` | Periodic quick scan (`0` disables; Navidrome-like 1m default) |
 | `SONCORE_SCAN_WORKERS` | `NumCPU/2` | Metadata parse concurrency |
 | `SONCORE_ANALYZE_ON_START` | `true` | Backfill analysis at boot |
 | `SONCORE_ANALYZE_WORKERS` | `1` | DSP workers (keep small on low-power boxes) |

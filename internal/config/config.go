@@ -155,7 +155,7 @@ func Load() (*Config, error) {
 		PublicURL:           strings.TrimRight(env("SONCORE_PUBLIC_URL", ""), "/"),
 		AllowInsecureLegacy: envBool("SONCORE_ALLOW_INSECURE_LEGACY", false),
 		DefaultFormat:       strings.ToLower(env("SONCORE_DEFAULT_FORMAT", "json")),
-		ScanInterval:        envDuration("SONCORE_SCAN_INTERVAL", 6*time.Hour),
+		ScanInterval:        envDuration("SONCORE_SCAN_INTERVAL", time.Minute),
 		ScanOnStart:         envBool("SONCORE_SCAN_ON_START", true),
 		ScanWorkers:         envInt("SONCORE_SCAN_WORKERS", max(1, runtime.NumCPU()/2)),
 		AnalyzeOnStart:      envBool("SONCORE_ANALYZE_ON_START", true),
