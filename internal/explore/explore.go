@@ -14,6 +14,7 @@
 package explore
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"sort"
@@ -106,6 +107,12 @@ const clusterIterations = 12
 // cannot influence the result: the coordinates must be identical for identical
 // libraries on every request and every restart.
 func Project(inputs []Input) Result {
+	res, _ := ProjectContext(context.Background(), inputs)
+	return res
+}
+
+// ProjectContext is Project with cancellation checks between the heavy phases.
+func ProjectContext(ctx context.Context, inputs []Input) (Result, error) {
 	// Drop empty vectors and fix an order.
 	items := make([]Input, 0, len(inputs))
 	for _, in := range inputs {
@@ -116,7 +123,7 @@ func Project(inputs []Input) Result {
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].ID < items[j].ID })
 	if len(items) == 0 {
-		return Result{Points: []Point{}}
+		return Result{Points: []Point{}}, nil
 	}
 
 	dim := len(items[0].Vector)
@@ -130,12 +137,17 @@ func Project(inputs []Input) Result {
 	}
 	items = filtered
 	if len(items) == 0 {
-		return Result{Points: []Point{}}
+		return Result{Points: []Point{}}, nil
 	}
 
 	// Centre. The vectors are already unit-length, but the mean is not zero.
 	mean := make([]float64, dim)
-	for _, in := range items {
+	for k, in := range items {
+		if k%1024 == 0 {
+			if err := ctx.Err(); err != nil {
+				return Result{}, err
+			}
+		}
 		for i, v := range in.Vector {
 			mean[i] += float64(v)
 		}
@@ -147,6 +159,11 @@ func Project(inputs []Input) Result {
 	centered := make([][]float64, len(items))
 	var totalVariance float64
 	for k, in := range items {
+		if k%1024 == 0 {
+			if err := ctx.Err(); err != nil {
+				return Result{}, err
+			}
+		}
 		row := make([]float64, dim)
 		for i, v := range in.Vector {
 			row[i] = float64(v) - mean[i]
@@ -160,6 +177,11 @@ func Project(inputs []Input) Result {
 	// Second: deflate the first component out of every row, then iterate again.
 	deflated := make([][]float64, len(centered))
 	for k, row := range centered {
+		if k%1024 == 0 {
+			if err := ctx.Err(); err != nil {
+				return Result{}, err
+			}
+		}
 		projection := dot(row, c1)
 		out := make([]float64, dim)
 		for i := range row {
@@ -219,7 +241,7 @@ func Project(inputs []Input) Result {
 		},
 		Axes:     axes,
 		Clusters: clusterInfo,
-	}
+	}, nil
 }
 
 // principal runs power iteration on the row matrix. `avoid`, when set, is

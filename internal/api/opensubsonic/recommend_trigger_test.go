@@ -64,19 +64,22 @@ func TestListeningTriggerRefreshesEarly(t *testing.T) {
 		t.Fatal("5 new tracks should trigger a refresh")
 	}
 
-	// The scheduler must actually regenerate when the trigger fires.
+	// The scheduler runs, but this fixture has no CLAP embeddings, so
+	// Generate returns nothing. That must be non-destructive: an empty
+	// generation used to delete every existing recommendation playlist.
 	e.handler.refreshRecommendations(ctx)
 	recs, err = e.db.ListRecommendations(ctx, "user-1")
 	if err != nil {
 		t.Fatal(err)
 	}
+	found := false
 	for _, r := range recs {
 		if r.Name == "For You · Old" {
-			t.Error("the stale playlist survived the refresh")
+			found = true
 		}
-		if r.GeneratedAt <= oneHourAgo {
-			t.Errorf("%s was not regenerated (generated_at=%d)", r.Name, r.GeneratedAt)
-		}
+	}
+	if !found {
+		t.Error("empty generation deleted an existing recommendation playlist")
 	}
 }
 

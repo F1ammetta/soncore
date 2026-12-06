@@ -36,6 +36,10 @@ const (
 	RediscoverAfter = 30 * 24 * time.Hour
 	// maxPerArtist keeps one artist from owning a playlist.
 	maxPerArtist = 3
+	// maxClusterSample bounds k-means input. The full library is still loaded
+	// for metadata and anchors; clustering a deterministic sample keeps a
+	// 100k-track install from spending minutes per user per refresh.
+	maxClusterSample = 12000
 )
 
 // Options controls generation.
@@ -143,6 +147,16 @@ func Generate(ctx context.Context, d *db.DB, opt Options) ([]Generated, error) {
 	if err != nil {
 		return nil, err
 	}
+	if len(embeddings) == 0 {
+		// No CLAP model/backfill yet: fall back to the 22-d acoustic vectors so
+		// recommendations still work. Text prompts cannot be compared with
+		// acoustic vectors, so semantic presets stay disabled in this mode.
+		embeddings, err = d.AllTrackVectors(ctx)
+		if err != nil {
+			return nil, err
+		}
+		opt.EmbedText = nil
+	}
 	taste, err := d.TrackTaste(ctx, opt.UserID)
 	if err != nil {
 		return nil, err
@@ -171,6 +185,16 @@ func Generate(ctx context.Context, d *db.DB, opt Options) ([]Generated, error) {
 	}
 	if len(ids) < 8 {
 		return nil, nil
+	}
+	// Deterministic stride sample: same library, same clusters. byID stays
+	// complete so names/reasons still resolve for every sampled track.
+	if len(ids) > maxClusterSample {
+		step := float64(len(ids)) / float64(maxClusterSample)
+		sampled := make([]string, maxClusterSample)
+		for i := range sampled {
+			sampled[i] = ids[int(float64(i)*step)]
+		}
+		ids = sampled
 	}
 
 	var out []Generated
@@ -629,6 +653,16 @@ func Refresh(ctx context.Context, d *db.DB, opt Options) (int, error) {
 	generated, err := Generate(ctx, d, opt)
 	if err != nil {
 		return 0, err
+	}
+
+	// "Generated nothing" is not the same as "nothing applies". An embedding
+	// backfill gap, a missing CLAP model or a temporarily small analysed set
+	// used to delete every existing recommendation playlist. Keep them until
+	// generation can actually see the library again.
+	if len(generated) == 0 {
+		if n, err := d.CountTracks(ctx); err == nil && n > 0 {
+			return 0, nil
+		}
 	}
 
 	existing, err := d.ListRecommendations(ctx, opt.UserID)
@@ -1395,15 +1429,27 @@ func similarity(a, b []float32) float64 {
 }
 
 // rankBySimilarity sorts ids by similarity to a centroid, descending.
+// Similarity is computed once per id, not inside the comparator: the old shape
+// repeated a 512-d dot product O(N log N) times.
 func rankBySimilarity(ids []string, centroid []float32, vectors map[string][]float32) []string {
-	out := append([]string(nil), ids...)
-	sort.SliceStable(out, func(i, j int) bool {
-		si, sj := similarity(vectors[out[i]], centroid), similarity(vectors[out[j]], centroid)
-		if si != sj {
-			return si > sj
+	type scored struct {
+		id string
+		s  float64
+	}
+	list := make([]scored, len(ids))
+	for i, id := range ids {
+		list[i] = scored{id: id, s: similarity(vectors[id], centroid)}
+	}
+	sort.SliceStable(list, func(i, j int) bool {
+		if list[i].s != list[j].s {
+			return list[i].s > list[j].s
 		}
-		return out[i] < out[j]
+		return list[i].id < list[j].id
 	})
+	out := make([]string, len(list))
+	for i := range list {
+		out[i] = list[i].id
+	}
 	return out
 }
 

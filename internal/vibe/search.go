@@ -146,7 +146,12 @@ func (s *Searcher) Search(ctx context.Context, prompt string, opt Options) (*Res
 	albumTracks := map[string][]string{}
 	genreTracks := map[string][]string{}
 
-	for _, t := range tracks {
+	for i, t := range tracks {
+		if i%1024 == 0 {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+		}
 		byID[t.ID] = t
 		if t.ArtistName != "" {
 			key := strings.ToLower(t.ArtistName)
