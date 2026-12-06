@@ -647,7 +647,9 @@ digests.
   tags it.
 - Hotfixes branch from `main`, merge to `main`, then merge `main` back into
   `develop`.
-- Never tag `develop`, and never force-push `main` or `develop`.
+- Never tag `develop`, never force-push `main` or `develop`, and do not delete
+  `develop` when merging it into `main` (`--delete-branch` is for topic
+  branches).
 
 `main` remains the default branch and the only branch that publishes releases
 and container tags.

@@ -292,6 +292,8 @@ Do not silently change an ADR; add a new one that supersedes it.
 * Hotfixes branch from `main`, merge to `main`, then merge `main` back into
   `develop`.
 * Never tag `develop`; never force-push `main` or `develop`.
+* Do not delete `develop` when merging it into `main`; `--delete-branch` is for
+  topic branches only.
 
 ## Current work queue
 
