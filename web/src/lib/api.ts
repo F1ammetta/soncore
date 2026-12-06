@@ -513,32 +513,56 @@ async function rest<T = Record<string, unknown>>(
   }
   form.set('f', 'json')
 
-  let res: Response
-  if (opts.post) {
-    res = await fetch(`/rest/${method}`, {
-      method: 'POST',
+  // Every request needs a timeout and an abort path: a stalled getLyrics or
+  // getPlaylist used to leave the UI promise pending forever. Streaming uses
+  // <audio src>, never this helper, so a long-lived request is never expected.
+  const controller = new AbortController()
+  const timeoutMs = opts.timeoutMs ?? 20_000
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+
+  const once = async (): Promise<Response> => {
+    if (opts.post) {
+      return fetch(`/rest/${method}`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: form.toString(),
+        signal: controller.signal,
+      })
+    }
+    return fetch(`/rest/${method}?${form.toString()}`, {
       credentials: 'include',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: form.toString(),
+      signal: controller.signal,
     })
-  } else {
-    res = await fetch(`/rest/${method}?${form.toString()}`, { credentials: 'include' })
   }
 
-  if (res.status === 401) {
-    window.dispatchEvent(new CustomEvent(unauthorisedEvent))
-    throw new ApiError(401, 'not signed in')
-  }
-  if (!res.ok) throw new ApiError(res.status, `request failed (${res.status})`)
+  try {
+    let res: Response
+    try {
+      res = await once()
+    } catch (err) {
+      // One retry for an idempotent GET (dropped connection, cold start).
+      if (opts.post || controller.signal.aborted) throw err
+      res = await once()
+    }
 
-  const body = (await res.json()) as { 'subsonic-response'?: Record<string, any> }
-  const env = body['subsonic-response']
-  if (!env) throw new ApiError(500, 'malformed response')
-  if (env.status === 'failed') {
-    const message = env.error?.message ?? 'request failed'
-    throw new ApiError(res.status, message, env.error?.code)
+    if (res.status === 401) {
+      window.dispatchEvent(new CustomEvent(unauthorisedEvent))
+      throw new ApiError(401, 'not signed in')
+    }
+    if (!res.ok) throw new ApiError(res.status, `request failed (${res.status})`)
+
+    const body = (await res.json()) as { 'subsonic-response'?: Record<string, any> }
+    const env = body['subsonic-response']
+    if (!env) throw new ApiError(500, 'malformed response')
+    if (env.status === 'failed') {
+      const message = env.error?.message ?? 'request failed'
+      throw new ApiError(res.status, message, env.error?.code)
+    }
+    return env as T
+  } finally {
+    clearTimeout(timer)
   }
-  return env as T
 }
 
 // ------------------------------------------------------------------- the API
@@ -923,11 +947,13 @@ export const subsonic = {
 export function streamUrl(
   trackId: string,
   quality: 'direct' | 'opus160' | 'opus96' = 'direct',
+  startSeconds = 0,
 ): string {
   const base = `/rest/stream?id=${encodeURIComponent(trackId)}`
   if (quality === 'direct') return base
   const bitrate = quality === 'opus160' ? 160 : 96
-  return `${base}&format=opus&maxBitRate=${bitrate}`
+  const offset = Math.max(0, Math.floor(startSeconds))
+  return `${base}&format=opus&maxBitRate=${bitrate}${offset > 0 ? `&offset=${offset}` : ''}`
 }
 
 export function coverUrl(id: string | undefined, size = 400): string | null {

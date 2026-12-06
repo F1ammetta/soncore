@@ -50,6 +50,8 @@ class Player {
   private queueSaveTimer: ReturnType<typeof setTimeout> | null = null
   private rafId: number | null = null
   private lastRafPosition = 0
+  /** Seconds already skipped by a server-side transcode offset. */
+  private streamOffset = 0
 
   // ---------------------------------------------------------------- plumbing
 
@@ -61,13 +63,20 @@ class Player {
     el.muted = this.muted
 
     el.addEventListener('timeupdate', () => {
-      this.position = el.currentTime
+      this.position = this.streamOffset + el.currentTime
     })
     el.addEventListener('play', () => this.startTicker())
     el.addEventListener('pause', () => this.stopTicker())
     el.addEventListener('ended', () => this.stopTicker())
     el.addEventListener('durationchange', () => {
-      this.duration = Number.isFinite(el.duration) ? el.duration : 0
+      // A live ffmpeg stream has no Content-Length, so el.duration is
+      // Infinity. Keep the track's real duration for the seek bar instead of
+      // collapsing it to zero.
+      if (Number.isFinite(el.duration) && el.duration > 0) {
+        this.duration = el.duration
+      } else if (this.current) {
+        this.duration = this.current.durationMs / 1000
+      }
     })
     el.addEventListener('progress', () => this.refreshBuffered())
     el.addEventListener('play', () => {
@@ -78,7 +87,7 @@ class Player {
       // A pause keeps the listen open; only the position is reported.
       const track = this.current
       if (track && !el.ended) {
-        void reportPlayback(track.id, el.currentTime * 1000, 'paused').catch(() => {})
+        void reportPlayback(track.id, (this.streamOffset + el.currentTime) * 1000, 'paused').catch(() => {})
       }
     })
     el.addEventListener('ended', () => this.onEnded())
@@ -103,7 +112,7 @@ class Player {
       }
       if (Math.abs(el.currentTime - this.lastRafPosition) >= 0.03) {
         this.lastRafPosition = el.currentTime
-        this.position = el.currentTime
+        this.position = this.streamOffset + el.currentTime
       }
       this.rafId = requestAnimationFrame(tick)
     }
@@ -129,7 +138,7 @@ class Player {
   private onAudioError(): void {
     const el = this.el
     if (!el?.src) return
-    const at = el.currentTime
+    const at = this.position
     if (!this.retried) {
       // One silent retry covers a dropped TLS connection or a rotated stream.
       this.retried = true
@@ -270,8 +279,16 @@ class Player {
     if (this.queue.length === 0) return
     this.finishPlayback(fromEnded)
     if (fromEnded && this.repeat === 'one') {
+      // A new listen: clear the finished token and report the start, or every
+      // repeat after the first is silently swallowed.
+      this.finishedToken = -1
       this.seek(0)
       void this.el?.play().catch(() => {})
+      // Direct play seeks in place, so the new listen needs its own start
+      // ping; a transcode reload already sent one.
+      if (this.quality === 'direct' && this.current) {
+        void scrobble(this.current.id, false).catch(() => {})
+      }
       return
     }
     const next = nextIndex(this.index, this.queue.length, {
@@ -300,11 +317,13 @@ class Player {
     // restarted play open a fresh event instead of being swallowed by
     // finishedToken.
     this.finishPlayback()
-    if ((this.el?.currentTime ?? 0) > 3) {
+    if (this.position > 3) {
       this.finishedToken = -1
       this.seek(0)
       void this.el?.play().catch(() => {})
-      void scrobble(this.current!.id, false).catch(() => {})
+      if (this.quality === 'direct' && this.current) {
+        void scrobble(this.current.id, false).catch(() => {})
+      }
       return
     }
     this.index = (this.index - 1 + this.queue.length) % this.queue.length
@@ -313,12 +332,21 @@ class Player {
 
   seek(seconds: number): void {
     const el = this.ensure()
-    if (!Number.isFinite(el.duration) || el.duration <= 0) return
-    el.currentTime = Math.max(0, Math.min(el.duration - 0.25, seconds))
+    // A transcoded stream has no byte ranges: seek by reloading with the
+    // server-side `offset` parameter. Direct play seeks in place.
+    if (this.quality !== 'direct') {
+      this.load(seconds, { autoplay: !el.paused })
+      return
+    }
+    const duration = Number.isFinite(el.duration) && el.duration > 0
+      ? el.duration
+      : (this.current?.durationMs ?? 0) / 1000
+    if (duration <= 0) return
+    el.currentTime = Math.max(0, Math.min(duration - 0.25, seconds))
     this.position = el.currentTime
     if ('mediaSession' in navigator && navigator.mediaSession.setPositionState) {
       navigator.mediaSession.setPositionState({
-        duration: el.duration,
+        duration,
         position: el.currentTime,
         playbackRate: 1,
       })
@@ -344,7 +372,7 @@ class Player {
     // Reload at the same position, keeping the paused/playing state: changing
     // quality must never start audio that was paused.
     if (this.current && this.el?.src) {
-      this.load(this.el.currentTime, { autoplay: !this.el.paused })
+      this.load(this.position, { autoplay: !this.el.paused })
     }
     this.persist()
   }
@@ -373,9 +401,12 @@ class Player {
     this.duration = track.durationMs / 1000
     this.buffered = 0
 
-    el.src = streamUrl(track.id, this.quality)
+    // Transcodes seek through the server's offset parameter; direct play seeks
+    // in the element. streamOffset keeps position/reporting absolute.
+    this.streamOffset = this.quality !== 'direct' ? Math.max(0, startAt) : 0
+    el.src = streamUrl(track.id, this.quality, this.streamOffset)
     el.load()
-    if (startAt > 0) {
+    if (startAt > 0 && this.streamOffset === 0) {
       el.addEventListener(
         'loadedmetadata',
         () => {
@@ -413,7 +444,10 @@ class Player {
     if (this.finishedToken === this.loadToken) return
     this.finishedToken = this.loadToken
 
-    const seconds = complete && el.duration > 0 ? el.duration : el.currentTime
+    const total = Number.isFinite(el.duration) && el.duration > 0
+      ? el.duration
+      : track.durationMs / 1000
+    const seconds = complete && total > 0 ? total : this.streamOffset + el.currentTime
     void reportPlayback(track.id, seconds * 1000, 'stopped').catch(() => {})
   }
 
