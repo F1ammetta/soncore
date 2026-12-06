@@ -1,0 +1,113 @@
+# Changelog
+
+All notable changes to Soncore are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
+[Semantic Versioning](https://semver.org/). Because the project is pre-1.0,
+minor releases may include behaviour or data-model changes; they are called out
+in the release notes.
+
+## [0.2.0] - 2026-12-06
+
+The post-audit security and robustness release. It changes the ownership model
+for stars and ratings and ships migration **0015**; back up the database before
+upgrading.
+
+### Security and multi-user
+
+- Playlist update/delete now enforce ownership in SQL; generated playlists are
+  read-only for non-admins.
+- Stars and ratings are per user in `user_annotations` (migration 0015). Legacy
+  global stars/ratings are attributed to the first admin; other accounts start
+  with an empty personal view. Browse, search, playlists, now-playing, sonic
+  and `/api` responses overlay the caller's annotations, and `getTopSongs`
+  ranks by the caller's playback events.
+- Web login gets a per-IP/username rate limiter and a two-slot Argon2
+  semaphore. Session JWTs carry `session_version`, bumped on password changes
+  and account disablement, so old cookies are rejected immediately.
+- `X-Forwarded-Proto` is trusted only with `SONCORE_TRUST_PROXY`;
+  `/api/webui/me` rechecks the account.
+- The database and WAL sidecars are forced to `0600`; the process sets umask
+  `0077`.
+- The scanner refuses destructive prunes when the music root yields no files or
+  loses more than 80 % of the library, unless
+  `SONCORE_ALLOW_MASS_DELETE=true`.
+- Request list/count sizes are bounded; `/healthz?ready=1` checks SQLite
+  readiness.
+- NGINX access logs use `$uri`, so legacy query-string credentials are not
+  recorded.
+
+### Streaming and media
+
+- `maxBitRate` now triggers same-format transcoding, and `transcodeDecision`
+  shares one decision helper with `stream`/`download`.
+- Transcoder work is bounded: at most two ffmpeg processes, one thread each,
+  stderr capped at 32 KiB, and cover sizes snapped to an allowlist.
+- Tracks store `album_artist_id`, so `albumArtists` is the release artist rather
+  than the track performer.
+- Artwork lookup skips `.noart`/temp files, checks known extensions directly,
+  writes originals and resizes atomically under a per-key lock, and bounds
+  concurrent resizes.
+- Album-art ETags include the file stat and revalidate instead of being
+  immutable; playlist cover uploads use per-upload temp files.
+
+### Analysis and backfill
+
+- Backfill runs after every scan and on a two-minute ticker, so jobs dropped by
+  the lossy enqueue channel no longer wait for a restart.
+- Trigger is single-flight; embedder and text-embedder teardown share the same
+  mutex.
+- Non-UTF-8 paths, zero-audio files and zero-duration results are recorded as
+  unsupported skips instead of being retried forever.
+- systemd gets `TimeoutStopSec=600` so an in-flight analysis is not SIGKILLed.
+- Rust FFI teardown and panic-boundary fixes.
+
+### Recommendations and the map
+
+- Recommendations keep existing playlists when generation is empty and fall
+  back to 22-d acoustic vectors when CLAP embeddings are unavailable.
+- Clustering uses a deterministic sample; `rankBySimilarity` precomputes scores;
+  MMR precomputes its penalty; `generateMix` uses one vector space and a
+  candidate bound.
+- `/api/explore` answers cache hits before loading vectors, loads only the
+  selected space, serialises cache-miss projections, and honours cancellation.
+- Partial mix `PATCH` preserves filters unless `clearFilters` is set.
+
+### Web UI
+
+- REST calls have a 20-second `AbortController` timeout and retry idempotent
+  GETs once instead of leaving the UI pending forever.
+- Transcode seeks carry a server-side offset; quality switches resume at the
+  current position; `Infinity` durations fall back to track metadata.
+- Repeat-one clears `finishedToken` and reports the new listen; direct play
+  sends the start ping explicitly while a transcode reload already did.
+- Last.fm: the auth URL now carries a `cb` callback built from
+  `SONCORE_PUBLIC_URL` or the request/proxy headers, the Connections page
+  redirects in the same tab, and the URL/token paste field is a secondary
+  disclosure. The callback completes the link and returns to
+  `/connections?lastfm=connected`.
+- The scanner now defaults to a **1-minute quick scan**
+  (`SONCORE_SCAN_INTERVAL=1m`), matching Navidrome. The pass is incremental;
+  `0` disables the timer.
+
+### CI and docs
+
+- CI runs `go test -race`, a linked `-tags soncore_dsp` job, and
+  `cargo test --features embed`.
+- Added the `develop` integration branch model, a client-quirks page, and
+  backlog items B-13/B-14/B-15 for bounded vector retrieval, per-listen
+  scrobble keys, and per-user play counters.
+
+### Migration notes
+
+- Migration **0015** adds `user_annotations`, `users.session_version`,
+  `playback_events.last_report_at` and `tracks.album_artist_id`, plus a
+  playlist-items index. Back up the SQLite database first.
+- Existing global stars/ratings are copied to the first admin account. Other
+  users start with no stars/ratings; their future annotations are personal.
+
+**Full Changelog**: https://github.com/F1ammetta/soncore/compare/v0.1.7...v0.2.0
+
+## Earlier releases
+
+See the [GitHub releases](https://github.com/F1ammetta/soncore/releases) for
+0.1.0 through 0.1.7.

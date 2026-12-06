@@ -1,6 +1,6 @@
 # Development status
 
-Last updated: 2026-12-02. This is the working log: what is done, what is
+Last updated: 2026-12-06. This is the working log: what is done, what is
 verified, and what comes next. For a single coherent description of the whole
 system, read [PROJECT.md](../PROJECT.md). Architecture lives in
 [ARCHITECTURE.md](ARCHITECTURE.md); rationale in [DECISIONS.md](DECISIONS.md).
@@ -727,7 +727,7 @@ The next start's backfill re-queues everything.
 
 ## Security and robustness hardening (2026-12-06)
 
-The v0.1.7 architecture audit produced a set of fixes that are now in the tree:
+The v0.1.7 architecture audit produced a set of fixes released in v0.2.0:
 
 * Playlist update/delete is ownership-checked; stars and ratings are per-user
   (`user_annotations`), with the legacy global columns attributed to the first
