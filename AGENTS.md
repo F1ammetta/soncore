@@ -326,6 +326,10 @@ Smaller follow-ups that are *not* blocking:
 
 * The repository is the source of truth. Do not rewrite published tags or
   history; releases are cut from `main` by `scripts/release.sh`.
+* **Go 1.27's linker rejects the Rust thin-LTO archive** (`.llvmbc` section).
+  CI and release builds pin Go 1.26; locally use
+  `GOTOOLCHAIN=go1.26.0 make build-embed`, or rebuild the staticlib with
+  `CARGO_PROFILE_RELEASE_LTO=false` for a non-LTO link.
 * `ebur128` wants interleaved frames and ≤2 channels for our use; loudness is
   measured at the original sample rate.
 * Symphonia's decode loop must treat `IoError(UnexpectedEof)` as end-of-stream
