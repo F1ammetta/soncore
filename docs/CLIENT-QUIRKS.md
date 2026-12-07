@@ -28,6 +28,20 @@ does not push anything; it only breaks caches and stable links.
   new playlist immediately.
 - Treat the web UI as the canonical place to see the current generated set.
 
+### A renamed generated playlist can look duplicated
+
+**Symptom.** After upgrading, the client shows both `For You · Mix 1` and a new
+anchor name such as `For You · K-Pop` with the same tracks.
+
+**Why.** Older Soncore versions named clusters `For You · Mix 1..N`. They are
+renamed once to an anchor (ADR-057), but a client that imported the old name
+keeps its local copy; the server has only one row and one ID. Names are frozen
+per slot after that, so this happens once.
+
+**Workarounds.** Delete the old `For You · Mix N` playlist in the client and
+keep the anchor-named one. Do not recreate it: the ID is the same and the
+scheduler would rewrite it.
+
 ### Existing playlist contents can look stale
 
 **Symptom.** A generated playlist exists but its tracks look old.
