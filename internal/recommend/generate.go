@@ -643,7 +643,7 @@ func tasteClusters(
 			Key:      fmt.Sprintf("cluster-%d", len(out)+1),
 			Name:     name,
 			TrackIDs: ordered,
-			Reason:   clusterReason(seeds, byID),
+			Reason:   clusterReason(ordered, byID, true),
 		})
 	}
 	return out
@@ -695,7 +695,7 @@ func libraryClusters(
 			Key:      fmt.Sprintf("cluster-%d", len(out)+1),
 			Name:     name,
 			TrackIDs: ordered,
-			Reason:   clusterReason(played, byID),
+			Reason:   clusterReason(ordered, byID, false),
 		})
 	}
 	return out
@@ -855,28 +855,52 @@ func suppressedSet(taste map[string]db.TrackTaste) map[string]bool {
 	return out
 }
 
-// clusterReason explains a cluster in one sentence: the artists that seeded it.
-// The anchor (genre/artist/mood) is the playlist name, so repeating it here
-// would show the same words as title and subtitle in the UI.
-func clusterReason(seeds []string, byID map[string]db.Track) string {
-	var artists []string
-	seen := map[string]bool{}
-	for _, id := range seeds {
-		name := byID[id].ArtistName
-		if name == "" || seen[name] {
+// clusterReason explains a cluster in one sentence. It describes the tracks
+// the playlist actually contains, not a global seed set: every cluster gets its
+// own artists. The anchor (genre/artist/mood) is the playlist name, so it is
+// not repeated here.
+func clusterReason(trackIDs []string, byID map[string]db.Track, fromListening bool) string {
+	counts := map[string]int{}
+	labels := map[string]string{}
+	for _, id := range trackIDs {
+		key := artistKey(byID[id])
+		if key == "" {
 			continue
 		}
-		seen[name] = true
-		artists = append(artists, name)
-		if len(artists) == 2 {
-			break
-		}
+		counts[key]++
+		labels[key] = byID[id].ArtistName
 	}
-	switch len(artists) {
-	case 1:
-		return "Built around " + artists[0] + ", which you have been playing."
-	case 2:
-		return "Built around " + artists[0] + " and " + artists[1] + ", which you have been playing."
+	type entry struct {
+		name string
+		n    int
+	}
+	list := make([]entry, 0, len(counts))
+	for key, n := range counts {
+		list = append(list, entry{labels[key], n})
+	}
+	sort.Slice(list, func(i, j int) bool {
+		if list[i].n != list[j].n {
+			return list[i].n > list[j].n
+		}
+		return list[i].name < list[j].name
+	})
+	if len(list) > 2 {
+		list = list[:2]
+	}
+
+	names := make([]string, len(list))
+	for i, e := range list {
+		names[i] = e.name
+	}
+	switch {
+	case fromListening && len(names) == 1:
+		return "Built around " + names[0] + ", which you have been playing."
+	case fromListening && len(names) == 2:
+		return "Built around " + names[0] + " and " + names[1] + ", which you have been playing."
+	case len(names) == 1:
+		return "A distinct region of your library, around " + names[0] + "."
+	case len(names) == 2:
+		return "A distinct region of your library, around " + names[0] + " and " + names[1] + "."
 	}
 	return "A distinct region of your library, chosen by sound."
 }

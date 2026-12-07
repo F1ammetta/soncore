@@ -578,8 +578,8 @@ tracks (or ten plays) arrive.
 Clusters are built from plays, not library density: a new genre claims its own
 mix. Sessions feed a personal co-listening graph. The anchor name is frozen for
 the life of the slot (ADR-057), so a content shift does not look like a new
-playlist in name-keyed clients; the seed artists and descriptor stay in the
-reason.
+playlist in name-keyed clients; the reason names the artists actually in the
+playlist.
 
 ### Acoustic map
 

@@ -1042,3 +1042,24 @@ func TestGenerateCreatesNoLibraryShelves(t *testing.T) {
 		}
 	}
 }
+
+// Each cluster explains itself from its own tracks, not from one global seed
+// set shared by every playlist.
+func TestClusterReasonsDescribeTheirOwnTracks(t *testing.T) {
+	d := openDB(t)
+	seed(t, d)
+
+	got, err := Generate(context.Background(), d, Options{UserID: "u1", Size: 6})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reasons := map[string]bool{}
+	for _, g := range got {
+		if g.Kind == "cluster" {
+			reasons[g.Reason] = true
+		}
+	}
+	if len(reasons) < 2 {
+		t.Fatalf("clusters share one reason: %v", summarize(got))
+	}
+}
