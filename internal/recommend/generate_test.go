@@ -326,169 +326,12 @@ func TestRediscoverWorksWithoutPositions(t *testing.T) {
 	}
 }
 
-func TestGenreAnchors(t *testing.T) {
-	d := openDB(t)
-	seed(t, d)
-
-	got, err := Generate(context.Background(), d, Options{
-		UserID:         "u1",
-		Clusters:       1,
-		Size:           5,
-		MinGenreTracks: 5,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	var anchors []Generated
-	for _, g := range got {
-		if g.Kind == "genre" {
-			anchors = append(anchors, g)
-		}
-	}
-	if len(anchors) == 0 {
-		t.Fatalf("no genre anchor generated: %+v", summarize(got))
-	}
-	// With one cluster named after the dominant genre, the other genre earns
-	// its own anchor.
-	if anchors[0].Name != "For You · Metal" && anchors[0].Name != "For You · Folk" {
-		t.Errorf("anchor name = %q", anchors[0].Name)
-	}
-	if anchors[0].Key == "" || !strings.HasPrefix(anchors[0].Key, "genre:") {
-		t.Errorf("anchor key = %q", anchors[0].Key)
-	}
-}
-
-func TestSemanticPreset(t *testing.T) {
-	d := openDB(t)
-	seed(t, d)
-	ctx := context.Background()
-
-	// Remove tags so only the text tower can name anything.
-	if _, err := d.ExecContext(ctx, `UPDATE tracks SET genre = ''`); err != nil {
-		t.Fatal(err)
-	}
-
-	got, err := Generate(ctx, d, Options{
-		UserID:          "u1",
-		Clusters:        1,
-		Size:            5,
-		MinGenreTracks:  100,
-		MinPresetTracks: 5,
-		EmbedText: func(context.Context, string) ([]float32, error) {
-			return vec(300, 301, 0), nil
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	var presetsOut []Generated
-	for _, g := range got {
-		if g.Kind == "preset" {
-			presetsOut = append(presetsOut, g)
-		}
-	}
-	if len(presetsOut) != 1 {
-		t.Fatalf("presets = %+v", summarize(got))
-	}
-	if presetsOut[0].Name != "For You · Metal" {
-		t.Errorf("preset = %q, want the first matching preset", presetsOut[0].Name)
-	}
-	for _, id := range presetsOut[0].TrackIDs {
-		if !strings.HasPrefix(id, "metal-") {
-			t.Errorf("preset contains %s", id)
-		}
-	}
-}
-
-func TestPresetRejectsUnrelatedMatches(t *testing.T) {
-	d := openDB(t)
-	seed(t, d)
-	ctx := context.Background()
-	if _, err := d.ExecContext(ctx, `UPDATE tracks SET genre = ''`); err != nil {
-		t.Fatal(err)
-	}
-
-	got, err := Generate(ctx, d, Options{
-		UserID:          "u1",
-		Clusters:        1,
-		Size:            5,
-		MinGenreTracks:  100,
-		MinPresetTracks: 5,
-		EmbedText: func(context.Context, string) ([]float32, error) {
-			// Orthogonal to every seeded track: similarity 0.5, below the floor.
-			return vec(500, -1, 0), nil
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, g := range got {
-		if g.Kind == "preset" {
-			t.Fatalf("bogus preset created from orthogonal matches: %+v", g)
-		}
-	}
-}
-
 func summarize(got []Generated) []string {
 	out := make([]string, len(got))
 	for i, g := range got {
 		out[i] = g.Kind + ":" + g.Name
 	}
 	return out
-}
-
-func TestPresetFloorRejectsWeakMatches(t *testing.T) {
-	d := openDB(t)
-	seed(t, d)
-	ctx := context.Background()
-	if _, err := d.ExecContext(ctx, `UPDATE tracks SET genre = ''`); err != nil {
-		t.Fatal(err)
-	}
-
-	// ~0.76 similarity (DB scale, (1+cos)/2) to the metal cluster: plausible
-	// but not a real genre match. This is the observed shape of "chinese folk"
-	// on the reference library (top 0.746), just below the 0.78 gate.
-	weak := vec(300, 301, 2.50)
-
-	opts := Options{
-		UserID:          "u1",
-		Clusters:        1,
-		Size:            5,
-		MinGenreTracks:  100,
-		MinPresetTracks: 5,
-		EmbedText: func(context.Context, string) ([]float32, error) {
-			return weak, nil
-		},
-	}
-
-	got, err := Generate(ctx, d, opts)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, g := range got {
-		if g.Kind == "preset" {
-			t.Fatalf("weak match passed the default floor: %q", g.Name)
-		}
-	}
-
-	// Lowering the floor must accept the same match, proving the gate — not
-	// the track count — is what rejected it.
-	opts.PresetFloor = 0.70
-	got, err = Generate(ctx, d, opts)
-	if err != nil {
-		t.Fatal(err)
-	}
-	found := false
-	for _, g := range got {
-		if g.Kind == "preset" && g.Name == "For You · Metal" {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatalf("floor=0.70 should accept the match: %v", summarize(got))
-	}
 }
 
 func TestPairNameIsOrderIndependent(t *testing.T) {
@@ -516,9 +359,9 @@ func TestPairNameIsOrderIndependent(t *testing.T) {
 	// Neither tag reaches 25 % alone (4/17), but together they do. Pop is the
 	// more common tag in one case and K-Pop in the other; the label must match.
 	byID, features, ids := mk(4, 3, 10)
-	first := pickName(ids, byID, features, map[string]bool{}, map[string]bool{})
+	first := pickName(ids, byID, features, map[string]bool{})
 	byID, features, ids = mk(3, 4, 10)
-	second := pickName(ids, byID, features, map[string]bool{}, map[string]bool{})
+	second := pickName(ids, byID, features, map[string]bool{})
 	if first != second {
 		t.Fatalf("pair name depends on tag order: %q vs %q", first, second)
 	}
@@ -542,15 +385,15 @@ func TestPickNameUsesTagPair(t *testing.T) {
 	}
 
 	// Equal counts break alphabetically, so the order is stable across runs.
-	got := pickName(ids, byID, features, map[string]bool{}, map[string]bool{})
+	got := pickName(ids, byID, features, map[string]bool{})
 	if got != "For You · K-Pop & Pop" {
 		t.Errorf("name = %q, want the two-tag label", got)
 	}
 
-	// A name a precise genre anchor will claim must not be taken by a cluster.
-	reserved := map[string]bool{"for you · k-pop & pop": true}
-	if got := pickName(ids, byID, features, map[string]bool{}, reserved); got == "For You · K-Pop & Pop" {
-		t.Errorf("took a reserved anchor name")
+	// A name already taken by another cluster is not reused.
+	used := map[string]bool{"for you · k-pop & pop": true}
+	if got := pickName(ids, byID, features, used); got == "For You · K-Pop & Pop" {
+		t.Errorf("reused a taken name")
 	}
 }
 
@@ -679,83 +522,6 @@ func TestClustersStayInTheListeningNeighbourhood(t *testing.T) {
 	}
 }
 
-func TestRankGenresPrefersListened(t *testing.T) {
-	ids := func(prefix string, n int) []string {
-		out := make([]string, n)
-		for i := range out {
-			out[i] = prefix + itoa(i)
-		}
-		return out
-	}
-	members := map[string][]string{
-		"folk":  ids("folk-", 8),
-		"metal": ids("metal-", 8),
-	}
-	taste := map[string]db.TrackTaste{
-		"metal-0": {Plays: 2},
-		"metal-1": {Plays: 1},
-	}
-
-	got := rankGenres(members, taste)
-	if len(got) != 2 || got[0].key != "metal" {
-		t.Fatalf("ranked %v, want the listened genre first", got)
-	}
-
-	// No history: equal size breaks alphabetically, as before.
-	got = rankGenres(members, nil)
-	if len(got) != 2 || got[0].key != "folk" {
-		t.Fatalf("ranked %v without history", got)
-	}
-}
-
-func TestPresetsOrderedByTaste(t *testing.T) {
-	// Two synthetic presets: A is declared first but B is what the user plays.
-	saved := presets
-	presets = []struct {
-		Name   string
-		Prompt string
-	}{
-		{"Alpha", "alpha prompt"},
-		{"Beta", "beta prompt"},
-		{"Gamma", "gamma prompt"},
-	}
-	defer func() { presets = saved }()
-
-	vectors := map[string][]float32{
-		"alpha prompt": vec(400, 401, 0),
-		"beta prompt":  vec(0, 1, 0),
-		"gamma prompt": vec(200, 201, 0),
-	}
-	embed := func(_ context.Context, prompt string) ([]float32, error) {
-		return vectors[prompt], nil
-	}
-
-	// Taste centroid near the beta prompt.
-	taste := vec(0, 1, 0.05)
-	got := embedPresets(context.Background(), Options{EmbedText: embed}, taste)
-	if len(got) != 3 {
-		t.Fatalf("got %d presets", len(got))
-	}
-	if got[0].Name != "Beta" {
-		t.Errorf("first preset = %q, want the one nearest the taste centroid", got[0].Name)
-	}
-
-	// Without history the declaration order is preserved.
-	got = embedPresets(context.Background(), Options{EmbedText: embed}, nil)
-	if got[0].Name != "Alpha" {
-		t.Errorf("first preset without history = %q", got[0].Name)
-	}
-
-	// With history only the closest two may be considered, so a reserved name
-	// cannot be back-filled by a further-away prompt.
-	if n := len(candidatePresets(got, true)); n != maxPresets {
-		t.Errorf("taste-active candidate presets = %d, want %d", n, maxPresets)
-	}
-	if n := len(candidatePresets(got, false)); n != 3 {
-		t.Errorf("candidate presets without history = %d, want 3", n)
-	}
-}
-
 func TestGeneratedNamesAreUnique(t *testing.T) {
 	d := openDB(t)
 	seed(t, d)
@@ -765,10 +531,9 @@ func TestGeneratedNamesAreUnique(t *testing.T) {
 	play(t, d, "folk-a", "folk-b", "folk-c", "metal-a", "metal-b")
 
 	got, err := Generate(ctx, d, Options{
-		UserID:         "u1",
-		Clusters:       3,
-		Size:           6,
-		MinGenreTracks: 5,
+		UserID:   "u1",
+		Clusters: 3,
+		Size:     6,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -1107,5 +872,173 @@ func TestHeldOutTracksAreRecovered(t *testing.T) {
 	t.Logf("held-out recall@%d: %d/%d (%.0f%%)", 30, recovered, len(heldOut), recall*100)
 	if recall < 0.5 {
 		t.Fatalf("recommendations recovered only %d/%d held-out tracks", recovered, len(heldOut))
+	}
+}
+
+func TestAutoClusterCount(t *testing.T) {
+	cases := []struct{ n, want int }{
+		{0, minClusters},
+		{8, minClusters},
+		{32, 2},
+		{100, 4},
+		{400, maxClusters},
+		{20000, maxClusters},
+	}
+	for _, c := range cases {
+		if got := autoClusterCount(c.n); got != c.want {
+			t.Errorf("autoClusterCount(%d) = %d, want %d", c.n, got, c.want)
+		}
+	}
+}
+
+// The old scheme named every slot "For You · Mix N". A 16-track library now
+// yields two regions named after their real anchors.
+func TestClustersUseAnchorNamesNotSlots(t *testing.T) {
+	d := openDB(t)
+	seed(t, d)
+
+	got, err := Generate(context.Background(), d, Options{UserID: "u1", Size: 6})
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := map[string]bool{}
+	for _, g := range got {
+		if g.Kind != "cluster" {
+			continue
+		}
+		if strings.HasPrefix(g.Name, "For You · Mix") {
+			t.Errorf("cluster still has a slot name: %q", g.Name)
+		}
+		names[g.Name] = true
+	}
+	for _, want := range []string{"For You · Folk", "For You · Metal"} {
+		if !names[want] {
+			t.Errorf("missing %q in %v", want, summarize(got))
+		}
+	}
+	if len(names) != 2 {
+		t.Errorf("cluster names = %v, want two", names)
+	}
+}
+
+// capPerArtist keeps an artist to three tracks in a 30-track list, so the
+// track-level namer cannot see an artist phase. The seed history can.
+func TestClusterNamesUseDominantSeedArtist(t *testing.T) {
+	d := openDB(t)
+	seed(t, d)
+	play(t, d, "folk-a", "folk-b", "folk-c", "folk-d", "folk-e", "folk-f", "folk-g", "folk-h")
+
+	got, err := Generate(context.Background(), d, Options{UserID: "u1", Clusters: 2, Size: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, g := range got {
+		if g.Kind == "cluster" && g.Name == "For You · Folk Artist" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("no artist-named cluster in %v", summarize(got))
+	}
+}
+
+// The first refresh after the upgrade renames "For You · Mix N" rows once.
+func TestRefreshRenamesLegacyMixSlots(t *testing.T) {
+	d := openDB(t)
+	seed(t, d)
+	ctx := context.Background()
+
+	if _, err := Refresh(ctx, d, Options{UserID: "u1", Clusters: 2, Size: 5}); err != nil {
+		t.Fatal(err)
+	}
+	var playlistID string
+	if err := d.QueryRowContext(ctx, `
+		SELECT playlist_id FROM recommendation_playlists
+		WHERE user_id = 'u1' AND kind = 'cluster' AND key = 'cluster-1'`).Scan(&playlistID); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`UPDATE recommendation_playlists SET name = 'For You · Mix 1'
+		 WHERE user_id = 'u1' AND key = 'cluster-1'`,
+		`UPDATE playlists SET name = 'For You · Mix 1' WHERE id = ?`,
+	} {
+		if _, err := d.ExecContext(ctx, q, playlistID); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if _, err := Refresh(ctx, d, Options{UserID: "u1", Clusters: 2, Size: 5}); err != nil {
+		t.Fatal(err)
+	}
+	var name string
+	if err := d.QueryRowContext(ctx, `
+		SELECT name FROM recommendation_playlists
+		WHERE user_id = 'u1' AND key = 'cluster-1'`).Scan(&name); err != nil {
+		t.Fatal(err)
+	}
+	if strings.HasPrefix(name, "For You · Mix ") {
+		t.Fatalf("legacy slot name survived a refresh: %q", name)
+	}
+}
+
+// Once a slot has an anchor name, later refreshes keep it: a rename looks like
+// a new playlist in clients that dedupe by name.
+func TestRefreshKeepsAnAnchorName(t *testing.T) {
+	d := openDB(t)
+	seed(t, d)
+	ctx := context.Background()
+
+	if _, err := Refresh(ctx, d, Options{UserID: "u1", Clusters: 2, Size: 5}); err != nil {
+		t.Fatal(err)
+	}
+	var playlistID string
+	if err := d.QueryRowContext(ctx, `
+		SELECT playlist_id FROM recommendation_playlists
+		WHERE user_id = 'u1' AND kind = 'cluster' AND key = 'cluster-1'`).Scan(&playlistID); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`UPDATE recommendation_playlists SET name = 'For You · Custom'
+		 WHERE user_id = 'u1' AND key = 'cluster-1'`,
+		`UPDATE playlists SET name = 'For You · Custom' WHERE id = ?`,
+	} {
+		if _, err := d.ExecContext(ctx, q, playlistID); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if _, err := Refresh(ctx, d, Options{UserID: "u1", Clusters: 2, Size: 5}); err != nil {
+		t.Fatal(err)
+	}
+	var recName, playlistName string
+	if err := d.QueryRowContext(ctx, `
+		SELECT r.name, p.name FROM recommendation_playlists r
+		JOIN playlists p ON p.id = r.playlist_id
+		WHERE r.user_id = 'u1' AND r.key = 'cluster-1'`).Scan(&recName, &playlistName); err != nil {
+		t.Fatal(err)
+	}
+	if recName != "For You · Custom" || playlistName != "For You · Custom" {
+		t.Fatalf("name = %q / %q, want the frozen anchor", recName, playlistName)
+	}
+}
+
+// Genre anchors and semantic presets were library-wide, so every account got
+// the same 30 tracks. Recommendations are clusters, Fresh and On Repeat only.
+func TestGenerateCreatesNoLibraryShelves(t *testing.T) {
+	d := openDB(t)
+	seed(t, d)
+	play(t, d, "folk-a", "folk-b", "folk-c", "metal-a", "metal-b", "metal-c")
+
+	got, err := Generate(context.Background(), d, Options{UserID: "u1", Clusters: 3, Size: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range got {
+		switch g.Kind {
+		case "cluster", "fresh", "rediscover", "repeat":
+		default:
+			t.Errorf("unexpected generated playlist kind %q (%s)", g.Kind, g.Name)
+		}
 	}
 }

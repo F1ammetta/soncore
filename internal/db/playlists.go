@@ -90,9 +90,24 @@ func (d *DB) ListPlaylists(ctx context.Context, userID string) ([]Playlist, erro
 
 // GetPlaylist loads one playlist and its tracks in order.
 func (d *DB) GetPlaylist(ctx context.Context, id string) (*Playlist, []Track, error) {
+	return d.getPlaylist(ctx, id, "")
+}
+
+// GetPlaylistFor loads a playlist only when it belongs to userID. A playlist
+// owned by somebody else is reported as ErrNotFound, so a caller cannot probe
+// which ids exist. Generated playlists are included: they are private to the
+// listener whose taste produced them, not a shared library shelf.
+func (d *DB) GetPlaylistFor(ctx context.Context, id, userID string) (*Playlist, []Track, error) {
+	if userID == "" {
+		return nil, nil, ErrNotFound
+	}
+	return d.getPlaylist(ctx, id, userID)
+}
+
+func (d *DB) getPlaylist(ctx context.Context, id, userID string) (*Playlist, []Track, error) {
 	var p Playlist
 	var generated int
-	err := d.QueryRowContext(ctx, `
+	q := `
 		SELECT p.id, p.name, p.comment, COALESCE(u.username, ''), p.is_dynamic,
 		       p.created_at, p.updated_at,
 		       CASE WHEN r.id IS NOT NULL THEN 1 ELSE 0 END,
@@ -101,7 +116,13 @@ func (d *DB) GetPlaylist(ctx context.Context, id string) (*Playlist, []Track, er
 		FROM playlists p
 		LEFT JOIN users u ON u.id = p.user_id
 		LEFT JOIN recommendation_playlists r ON r.playlist_id = p.id
-		WHERE p.id = ?`, id).
+		WHERE p.id = ?`
+	args := []any{id}
+	if userID != "" {
+		q += ` AND p.user_id = ?`
+		args = append(args, userID)
+	}
+	err := d.QueryRowContext(ctx, q, args...).
 		Scan(&p.ID, &p.Name, &p.Comment, &p.Owner, &p.IsDynamic, &p.CreatedAt, &p.UpdatedAt,
 			&generated, &p.RefreshIntervalMins, &p.GeneratedAt)
 	if errors.Is(err, sql.ErrNoRows) {

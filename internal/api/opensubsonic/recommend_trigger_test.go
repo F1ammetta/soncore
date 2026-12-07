@@ -86,3 +86,23 @@ func TestListeningTriggerRefreshesEarly(t *testing.T) {
 func itoaSmall(i int) string {
 	return string(rune('a' + i))
 }
+
+func TestLegacyRecommendationsAreDue(t *testing.T) {
+	cases := []struct {
+		name string
+		rec  db.Recommendation
+		want bool
+	}{
+		{"current anchor", db.Recommendation{Kind: "cluster", Name: "For You · K-Pop"}, false},
+		{"current fresh", db.Recommendation{Kind: "fresh", Name: "Fresh Finds"}, false},
+		{"numbered slot", db.Recommendation{Kind: "cluster", Name: "For You · Mix 1"}, true},
+		{"bare slot", db.Recommendation{Kind: "cluster", Name: "For You · Mix"}, true},
+		{"genre shelf", db.Recommendation{Kind: "genre", Name: "For You · Pop"}, true},
+		{"preset shelf", db.Recommendation{Kind: "preset", Name: "For You · Hip-Hop"}, true},
+	}
+	for _, c := range cases {
+		if got := legacyRecommendations([]db.Recommendation{c.rec}); got != c.want {
+			t.Errorf("%s: legacyRecommendations = %v, want %v", c.name, got, c.want)
+		}
+	}
+}

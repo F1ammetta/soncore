@@ -1,6 +1,6 @@
 # Development status
 
-Last updated: 2026-12-06. This is the working log: what is done, what is
+Last updated: 2026-12-07. This is the working log: what is done, what is
 verified, and what comes next. For a single coherent description of the whole
 system, read [PROJECT.md](../PROJECT.md). Architecture lives in
 [ARCHITECTURE.md](ARCHITECTURE.md); rationale in [DECISIONS.md](DECISIONS.md).
@@ -595,6 +595,34 @@ profile sending `u=test&p=test`, not from the account being tested.
   lines; the panel is a side column on desktop and a compact card on phones.
 * Fit/focus, a full list fallback, keyboard pan/zoom/select, and a search
   filter.
+
+### Done: private playlists and anchor-named clusters (ADR-056/057)
+
+* **Playlist reads are owner-scoped.** `getPlaylist` used a bare id lookup, so
+  any authenticated account (including another admin) could read a playlist it
+  did not own. `GetPlaylistFor` now filters on `user_id` and reports a foreign
+  id as `ErrNotFound`; `getPlaylists` already filtered. A test creates a
+  playlist as alice and checks that both a normal user and a second admin get
+  error 70, while the owner still reads it.
+* **Genre anchors and semantic presets removed.** On the four-account live
+  install the `For You · Hip-Hop/K-Pop/Pop/Metal` shelves were 30/30 identical
+  for every account; only the cluster mixes differed. Recommendations are now
+  clusters + Fresh/Rediscover/On Repeat only. The old `genre:*`/`preset:*` rows
+  are deleted by the next refresh. The CLAP text tower stays in vibe search.
+* **Cluster count follows the data.** `autoClusterCount` uses
+  `clamp(round(sqrt(evidence/8)), 2, 6)` instead of a fixed three; `Options.
+  Clusters` still overrides. Picking k from silhouette/intersection quality is
+  B-16.
+* **Anchor names.** A cluster is named after the artist supplying ≥ 40 % of
+  its seed plays (when that artist is also in the final playlist), else by
+  genre ≥ 25 %, artist ≥ 20 %, tag pair, or tempo/energy. The name is frozen
+  per slot on refresh so name-keyed clients do not see a new playlist; legacy
+  `For You · Mix N` rows are renamed once. Multi-modal artists and qualifiers
+  are B-17.
+* Tests: `TestAutoClusterCount`, `TestClustersUseAnchorNamesNotSlots`,
+  `TestClusterNamesUseDominantSeedArtist`, `TestRefreshRenamesLegacyMixSlots`,
+  `TestRefreshKeepsAnAnchorName`, `TestGenerateCreatesNoLibraryShelves`, and
+  `TestPlaylistReadsAreScopedToTheOwner`.
 
 ### Remaining
 

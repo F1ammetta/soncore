@@ -478,7 +478,7 @@ func (h *Handler) apiListRecommendations(w http.ResponseWriter, r *http.Request)
 			views = append(views, recView{Recommendation: rec, DurationMS: durationByRec[rec.ID]})
 			continue
 		}
-		pl, tracks, err := h.DB.GetPlaylist(ctx, rec.PlaylistID)
+		pl, tracks, err := h.DB.GetPlaylistFor(ctx, rec.PlaylistID, userID(ctx))
 		if err != nil {
 			continue
 		}
@@ -553,7 +553,6 @@ func (h *Handler) refreshUserRecommendations(ctx context.Context, uid string) (i
 	return recommend.Refresh(ctx, h.DB, recommend.Options{
 		UserID:              uid,
 		RefreshIntervalMins: recommendationIntervalMins,
-		EmbedText:           h.EmbedText,
 	})
 }
 
@@ -610,6 +609,21 @@ func (h *Handler) StartRecommendationRefresher(ctx context.Context, every time.D
 	}()
 }
 
+// legacyRecommendations reports rows produced before ADR-056/057: genre or
+// preset shelves and numbered slot names. The next scheduler tick refreshes
+// them so an upgraded install converges without waiting for the daily interval.
+func legacyRecommendations(recs []db.Recommendation) bool {
+	for _, r := range recs {
+		if r.Kind == "genre" || r.Kind == "preset" {
+			return true
+		}
+		if r.Name == "For You · Mix" || strings.HasPrefix(r.Name, "For You · Mix ") {
+			return true
+		}
+	}
+	return false
+}
+
 // generateRecommendations builds one user's playlists (used by the scheduler
 // and by account creation).
 func (h *Handler) generateRecommendations(ctx context.Context, uid string) error {
@@ -638,6 +652,13 @@ func (h *Handler) refreshRecommendations(ctx context.Context) {
 		// next tick too, otherwise a new account stays playlist-less until the
 		// process restarts.
 		due := len(existing) == 0
+		if !due && legacyRecommendations(existing) {
+			// Rows from the pre-ADR-056 generator (genre/preset shelves or
+			// "For You · Mix N" names) are migrated on the next tick instead of
+			// waiting up to a day for the interval.
+			due = true
+			h.Log.Info("recommendations: migrating legacy shelves and names", "user", uid)
+		}
 		if !due {
 			pending, err := h.DB.DueRecommendations(ctx, uid, now)
 			if err == nil && len(pending) > 0 {

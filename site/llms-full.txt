@@ -45,8 +45,8 @@ a refresh schedule you can see.
 
 - **Sonic similarity.** Nearest tracks, sonic paths and "more like this" from a
   512-dimensional audio embedding, not from genre tags.
-- **Playlists that keep themselves.** For You clusters, On Repeat, Fresh Finds,
-  Rediscover, genre anchors and semantic presets. Real Subsonic playlists,
+- **Playlists that keep themselves.** Two to six anchor-named For You
+  clusters, On Repeat, Fresh Finds and Rediscover. Real Subsonic playlists,
   rewritten in place.
 - **Analysis, not metadata.** BPM, Camelot key, LUFS, energy, brightness and
   vocal presence for every track — computed locally, bounded so streaming never

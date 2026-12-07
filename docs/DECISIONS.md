@@ -1590,3 +1590,86 @@ every track in it. Coordinates still move when the library changes, and PCA-2
 still folds some local neighbourhoods together; seeded UMAP with persisted
 `map_x`/`map_y` is the next step (BACKLOG B-10), not a reason to hide the
 current map's limits.
+
+---
+
+## ADR-056 — Recommendations are clusters only; no library-wide shelves
+
+**Status:** Accepted (supersedes ADR-044)
+
+**Context.** Genre anchors and semantic presets were computed from the library,
+not the listener. On a four-account install the generated `For You · Hip-Hop`,
+`K-Pop`, `Pop` and `Metal` playlists contained the **same 30 tracks in the same
+order** for every account (30/30 overlap), while the cluster mixes differed
+(0–2/30 overlap). Each account still stored its own copy, so the drawer showed
+four identical shelves, the reason line claimed they were "close to what you
+listen to" for accounts with no plays, and a new user's recommendations were
+indistinguishable from everybody else's.
+
+**Decision.** Drop genre anchors and semantic presets from recommendation
+generation. A user's generated set is now:
+
+* 2–6 cluster playlists (taste-driven when there is history, library-shaped
+  until there is);
+* `Fresh Finds`, `Rediscover` and `On Repeat` when their evidence exists.
+
+The CLAP text tower remains part of the vibe/prompt search; recommendations no
+longer call it. Old `genre:*` and `preset:*` rows are deleted by the next
+refresh, which also removes their playlists.
+
+**Consequences.**
+
+* No library-wide duplicate playlists across accounts.
+* `For You` now means "built from this listener", not "a genre shelf".
+* A brand-new account gets library-shaped clusters until five distinct plays
+  arrive; there is no fake personal shelf in the meantime.
+* If plain genre shelves are wanted later, they belong on a shared library
+  surface, not in per-user recommendations.
+
+---
+
+## ADR-057 — Anchor-named clusters with an automatic count
+
+**Status:** Accepted (supersedes ADR-052)
+
+**Context.** ADR-052 froze cluster names as `For You · Mix 1..N` because
+Symfonium treats playlists as duplicates by name; the descriptor moved into the
+reason. That protected clients but made the drawer opaque: `Mix 1` says nothing
+about the music, and the fixed count of three was unrelated to how much music
+or history the account had. The owner asked for names anchored to something
+recognisable (artist, genre, tempo) and for the server to choose how many
+clusters the data supports.
+
+**Decision.**
+
+1. **Count from evidence.** With history, `k = clamp(round(sqrt(played/8)),
+   2, 6)`; without it, the same formula over the analysed library. `Options.
+   Clusters` still overrides. Choosing k from cluster quality (silhouette,
+   intersection coherence) is BACKLOG B-16; this is a size heuristic, not a
+   claim of optimality.
+2. **Anchor name.** A taste cluster is named after the artist that supplies at
+   least 40 % of its seed plays, provided that artist also appears in the final
+   playlist. Otherwise the existing honest namer applies: genre ≥ 25 %, artist
+   ≥ 20 %, a tag pair covering a quarter, then a tempo/energy label. Names are
+   unique across the set.
+3. **Freeze the name per slot.** `Refresh` keeps the name a key already has, so
+   a content shift does not look like a new playlist in name-keyed clients.
+   Rows still carrying the old `For You · Mix N` label are renamed once.
+
+**Consequences.**
+
+* The drawer reads `For You · Radiohead`, `For You · K-Pop & Pop`,
+  `For You · Driving Uptempo` instead of numbered slots.
+* Renaming from `Mix N` happens once; copies a client imported under the old
+  name are client-local and must be deleted by the user.
+* A frozen name can become a historical label if the cluster's contents move.
+  This is accepted in exchange for not duplicating playlists every week.
+* Changing k creates or retires slot keys (`cluster-1..k`), so playlists can
+  appear or disappear when the listening volume crosses a threshold.
+
+**Rejected: rename on every refresh.** It is the accurate label but each rename
+can be imported as a new playlist; ADR-052 documented the temporal-copy mess.
+
+**Rejected: keep three clusters.** The owner explicitly wants the count to
+follow the data, and three disjoint regions were sometimes too coarse for a
+1,900-track library.

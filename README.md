@@ -24,8 +24,8 @@ Subsonic client.
   container-only homelabs.
 - **Sonic similarity.** CLAP embeddings plus hand-crafted DSP features, not just
   tags.
-- **Playlists that keep themselves.** For You mixes, On Repeat, Fresh Finds,
-  Rediscover, genre anchors and semantic presets — each with a reason, a cover,
+- **Playlists that keep themselves.** Two to six anchor-named For You mixes,
+  On Repeat, Fresh Finds and Rediscover — each with a reason, a cover,
   `readonly` and a `validUntil` hint.
 - **Harmonic vibe mixing.** Describe a mood; preview the ordered set; publish it
   as a real Subsonic playlist with its own refresh cadence.

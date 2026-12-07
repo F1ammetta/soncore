@@ -188,6 +188,16 @@ The first-party UI uses `/api/*` with a session cookie, not Subsonic auth.
   the playlist id stable across refreshes; a new id every day would duplicate
   playlists in every client. Naming must use the tracks actually in the
   playlist, never the whole cluster.
+* **Generated playlists are private to their owner.** `getPlaylist` must use
+  `GetPlaylistFor` (ADR-056). Do not reintroduce a bare-id lookup: the reason
+  line names artists the listener plays.
+* **No library-wide recommendation shelves.** Genre anchors and CLAP presets
+  were identical for every account; recommendations are clusters + Fresh /
+  Rediscover / On Repeat only (ADR-056). Plain genre shelves belong on a shared
+  library surface, not in `internal/recommend`.
+* **Cluster names are anchors frozen per slot.** Renaming every refresh looks
+  like a new playlist to Symfonium; `Refresh` keeps an existing name and only
+  rewrites the old `For You · Mix N` form once (ADR-057).
 * **Play counting is idempotent.** `RecordScrobble` merges reports within 30
   minutes and only moves counters when `counted` flips. Do not add a second
   code path that increments `play_count` directly.

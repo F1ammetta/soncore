@@ -6,6 +6,31 @@ All notable changes to Soncore are documented here. The format follows
 minor releases may include behaviour or data-model changes; they are called out
 in the release notes.
 
+## [Unreleased]
+
+### Security
+
+- `getPlaylist` now returns a playlist only to the account that owns it.
+  Another user's id (including another admin's) is reported as not found, so
+  generated-playlist reasons and contents no longer leak across accounts.
+
+### Changed
+
+- Recommendations are clusters only. Genre anchors and CLAP semantic presets
+  were library-wide and produced identical `For You · Hip-Hop/K-Pop/Pop` shelves
+  for every account, so they are no longer generated; the next refresh deletes
+  the old `genre:*`/`preset:*` playlists. CLAP text remains in vibe search.
+- The number of cluster playlists now follows the evidence (2–6 in the current
+  heuristic) instead of always three.
+- Cluster playlists are named after an anchor: a dominant seed artist, a genre,
+  a tag pair, or a tempo/energy label, instead of `For You · Mix 1..N`. The
+  name is frozen per slot across refreshes so name-keyed clients do not import
+  duplicates; existing `Mix N` rows are renamed once.
+
+### Docs
+
+- ADR-056/057, BACKLOG B-16/B-17, architecture and site copy updated.
+
 ## [0.2.0] - 2026-12-06
 
 The post-audit security and robustness release. It changes the ownership model

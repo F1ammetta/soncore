@@ -748,12 +748,10 @@ clusters with listening history:
 
 | Kind | Rule | Threshold |
 |---|---|---|
-| `cluster` ×3 | k-means over the neighbourhood of the user's plays; ordered by similarity to the centre with harmonic transitions | ≥8 embedded tracks |
+| `cluster` ×2–6 | k-means over the neighbourhood of the user's plays; ordered by similarity to the centre with harmonic transitions | ≥8 embedded tracks |
 | `rediscover` | not played ≥30 days **and** (≥80 % completion, or ≥2 plays when no position is available) | ≥5 tracks |
 | `fresh` | never played, nearest to the completion-weighted taste centroid | ≥5 played tracks, ≥8 unplayed |
 | `repeat` | started ≥3 times in 30 days, no skip veto | ≥5 tracks |
-| `genre` ×≤2 | a real tag with ≥25 tracks, ranked by what the user plays | tag-backed |
-| `preset` ×≤2 | CLAP text prompt whose best match clears the floor and whose vector is the closest to the taste centroid | measured floor |
 
 * **The playlists start from listening.** With ≥5 played tracks, k-means runs
   over the plays themselves and each region expands into the nearest library
@@ -763,12 +761,14 @@ clusters with listening history:
   artist graph; tracks by artists you play together get up to +0.18 prior.
 * **Shape.** Cluster playlists are reshaped into an energy arc (peak ~65 %) with
   swaps that must also keep the transition cost down.
-* **Cluster names are stable slots** (`For You · Mix 1`…`Mix 3`): clients match
-  imported playlists by name, so a descriptive rename would create a copy. The
-  descriptor (genre/artist/mood) and the seed artists are in the reason. Genre
-  anchors and presets keep their tag/prompt names, which are stable by nature,
-  and generated playlist ids are remembered per key even across deletion
-  (ADR-051).
+* **Cluster names are anchors.** A cluster takes the name of the artist that
+  supplies ≥40 % of its seed plays (when that artist is also in the playlist),
+  else a genre, a tag pair, or a tempo/energy label. The name is frozen for the
+  life of the slot so clients that match imported playlists by name do not
+  create a copy; legacy `For You · Mix N` rows are renamed once (ADR-057).
+  Generated playlist ids are remembered per key even across deletion (ADR-051).
+  Genre anchors and semantic presets are **not** generated: they were identical
+  for every account (ADR-056). CLAP text remains in vibe search.
 * **Every playlist explains itself.** A one-sentence reason is stored in the
   playlist comment (visible in Symfonium) and in `/api/recommendations`
   ("Because you played IVE — this sits right next to it.").
@@ -782,25 +782,22 @@ clusters with listening history:
 * Playlists are materialised and owned by the user, so they appear in
   Symfonium. Regeneration rewrites items and **keeps the playlist id**.
 * A 30-minute scheduler generates missing recommendations at boot and refreshes
-  when `refresh_interval_mins` elapses (daily for clusters/anchors/presets,
-  6 h for Fresh and Rediscover). It also refreshes **early** when the listener
+  when `refresh_interval_mins` elapses (daily for clusters, 6 h for Fresh and
+  Rediscover). It also refreshes **early** when the listener
   has played five new distinct tracks (or ten plays) since the last generation,
   which is what stops a pre-listening set from staying library-shaped all day.
   `POST /api/recommendations/refresh` forces it.
 
-Live output on the test library, after four K-pop plays: clusters `K-Pop & Pop`,
-`Rock & Metal`, `Uptempo` (each opening with a played artist), anchors `K-Pop`
-and `Pop`, and one preset (`Hip-Hop`, the nearest after `K-Pop` was covered by
-the anchor) — six playlists with unique names.
-`Chinese Folk` is absent because the library does not contain that music; the
-quality floor in ADR-044 refuses to invent it.
+Live output on the reference library: six clusters on 1,931 analysed tracks
+(the count follows the evidence), named from their anchors; `Rediscover`,
+`Fresh Finds` and `On Repeat` appear only for accounts with that evidence.
+There are no genre or preset shelves to duplicate across accounts (ADR-056).
 
 **From listening, not density.** Clusters are computed inside the neighbourhood
 of the user's plays (`listeningPool`) and seeded from played tracks, so they
-move as the user listens; anchors rank listens above library size, and presets
-are ordered by the taste centroid. With no history the library's own structure
-is used, so a new account still gets playlists (ADR-045). Discovery — music the
-user has *not* played — is `Fresh Finds`' job, not the clusters'.
+move as the user listens. With no history the library's own structure is used,
+so a new account still gets playlists (ADR-045). Discovery — music the user has
+*not* played — is `Fresh Finds`' job, not the clusters'.
 
 ---
 
@@ -1046,9 +1043,9 @@ embeddings v2 · 030 analysis versioning · 033 audio tower only, three windows 
 
 **Discovery:** 034 MMR + harmonic ordering · 035 deterministic prompt parser
 (superseded in practice by 039) · 039 hybrid retrieval (+ acoustic anchoring of
-non-English prompts) · 041 recommendation playlists · 044 genre anchors,
-semantic presets and the measured preset floor · 045 clusters seeded and bounded
-by listening.
+non-English prompts) · 041 recommendation playlists · 044 genre anchors and semantic presets
+(superseded by 056) · 045 clusters seeded and bounded by listening ·
+056 clusters only · 057 anchor names and an automatic count.
 
 **Scaling/ordering:** 042 separate text session · 043 bounded pools + 2-opt.
 
@@ -1093,15 +1090,15 @@ container packaging (`Dockerfile`, `compose.yml`).
 * *Clusters weighted by taste?* Yes — by sample weight, not filtering: every
   embedded track stays assignable, but completed tracks pull up to 3× and
   skipped ones 0.5× on the centroid.
-* *How many playlists?* Capped at 10 (3 clusters + Rediscover + Fresh + 2 genre
-  anchors + 2 presets). Clients render a flat list; more buries manual
-  playlists.
+* *How many playlists?* 2–6 clusters from the amount of evidence, plus
+  Fresh/Rediscover/On Repeat when they apply. Clients render a flat list; the
+  clamp keeps it readable, and B-16 will choose the count from cluster quality.
 * *Non-English prompts with an English-biased text tower?* No translation
   model. The text query is blended with the acoustic centroid of the tracks the
   lexical layer matched (0.4 text / 0.6 audio), which anchors it in real sound.
 * *Refresh cadence?* A 30-minute scheduler generates anything whose interval
-  elapsed. Clusters, anchors and presets default to daily; Fresh and Rediscover
-  default to **6 h** so a track just played leaves Fresh the same day.
+  elapsed. Clusters default to daily; Fresh and Rediscover default to **6 h** so
+  a track just played leaves Fresh the same day.
   `POST /api/recommendations/refresh` forces all of them.
 
 ---
