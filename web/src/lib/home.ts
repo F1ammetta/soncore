@@ -13,9 +13,10 @@ export const KIND_LABELS: Record<string, string> = {
 /**
  * The card label for a recommendation.
  *
- * Cluster playlists are named "For You · Mix N" because clients dedupe imports
- * by name, so the stable name cannot change. Listeners get the descriptor
- * instead: the first sentence of the reason ("Metal & Rock", "Pop").
+ * Clusters are named after an anchor (artist/genre/tempo) and the name is
+ * frozen per slot so name-keyed clients do not import a duplicate (ADR-057).
+ * Rows created before that scheme are still "For You · Mix N"; for those the
+ * first sentence of the reason carries the descriptor.
  */
 export function recommendationLabel(rec: Pick<Recommendation, 'name' | 'reason'>): {
   title: string

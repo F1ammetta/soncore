@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { isFinished, playbackProgress, recommendationLabel, signalLabel } from '../home'
 
 describe('recommendationLabel', () => {
-  it('uses the descriptor for a cluster mix', () => {
+  it('uses the reason for a legacy numbered cluster', () => {
     expect(
       recommendationLabel({
         name: 'For You · Mix 2',
@@ -14,7 +14,7 @@ describe('recommendationLabel', () => {
     })
   })
 
-  it('keeps a named shelf title', () => {
+  it('keeps an anchor name as the title', () => {
     expect(recommendationLabel({ name: 'For You · K-Pop', reason: 'Your K-Pop shelf.' })).toEqual({
       title: 'K-Pop',
       subtitle: 'Your K-Pop shelf.',

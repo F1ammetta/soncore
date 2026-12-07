@@ -638,13 +638,12 @@ func tasteClusters(
 		// later shift in contents does not look like a new playlist in
 		// name-keyed clients.
 		name := clusterName(ordered, seeds, byID, features, used)
-		descriptor := strings.TrimPrefix(name, "For You · ")
 		out = append(out, Generated{
 			Kind:     "cluster",
 			Key:      fmt.Sprintf("cluster-%d", len(out)+1),
 			Name:     name,
 			TrackIDs: ordered,
-			Reason:   clusterReason(descriptor, seeds, byID),
+			Reason:   clusterReason(seeds, byID),
 		})
 	}
 	return out
@@ -691,13 +690,12 @@ func libraryClusters(
 		}
 		ordered = narrativeOrder(ordered, features)
 		name := pickName(ordered, byID, features, used)
-		descriptor := strings.TrimPrefix(name, "For You · ")
 		out = append(out, Generated{
 			Kind:     "cluster",
 			Key:      fmt.Sprintf("cluster-%d", len(out)+1),
 			Name:     name,
 			TrackIDs: ordered,
-			Reason:   clusterReason(descriptor, played, byID),
+			Reason:   clusterReason(played, byID),
 		})
 	}
 	return out
@@ -857,10 +855,10 @@ func suppressedSet(taste map[string]db.TrackTaste) map[string]bool {
 	return out
 }
 
-// clusterReason explains a cluster in one sentence: the anchor its name came
-// from plus the artists that seeded it. The name is frozen per slot (ADR-056);
-// the reason is free to change when the contents move.
-func clusterReason(descriptor string, seeds []string, byID map[string]db.Track) string {
+// clusterReason explains a cluster in one sentence: the artists that seeded it.
+// The anchor (genre/artist/mood) is the playlist name, so repeating it here
+// would show the same words as title and subtitle in the UI.
+func clusterReason(seeds []string, byID map[string]db.Track) string {
 	var artists []string
 	seen := map[string]bool{}
 	for _, id := range seeds {
@@ -876,14 +874,11 @@ func clusterReason(descriptor string, seeds []string, byID map[string]db.Track) 
 	}
 	switch len(artists) {
 	case 1:
-		return descriptor + ". Built around " + artists[0] + ", which you have been playing."
+		return "Built around " + artists[0] + ", which you have been playing."
 	case 2:
-		return descriptor + ". Built around " + artists[0] + " and " + artists[1] + ", which you have been playing."
+		return "Built around " + artists[0] + " and " + artists[1] + ", which you have been playing."
 	}
-	if descriptor != "" {
-		return descriptor + ". A corner of your library you have not explored yet."
-	}
-	return "Built from what you have been playing lately."
+	return "A distinct region of your library, chosen by sound."
 }
 
 // tasteSeeds returns the tracks the user has played, most recent first and
