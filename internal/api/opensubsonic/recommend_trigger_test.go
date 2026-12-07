@@ -93,8 +93,9 @@ func TestLegacyRecommendationsAreDue(t *testing.T) {
 		rec  db.Recommendation
 		want bool
 	}{
-		{"current anchor", db.Recommendation{Kind: "cluster", Name: "For You · K-Pop"}, false},
+		{"current anchor", db.Recommendation{Kind: "cluster", Name: "For You · K-Pop", Comment: "Built around IVE and NMIXX."}, false},
 		{"current fresh", db.Recommendation{Kind: "fresh", Name: "Fresh Finds"}, false},
+		{"anchor with repeated title", db.Recommendation{Kind: "cluster", Name: "For You · K-Pop", Comment: "K-Pop. Built around IVE and NMIXX."}, true},
 		{"numbered slot", db.Recommendation{Kind: "cluster", Name: "For You · Mix 1"}, true},
 		{"bare slot", db.Recommendation{Kind: "cluster", Name: "For You · Mix"}, true},
 		{"genre shelf", db.Recommendation{Kind: "genre", Name: "For You · Pop"}, true},

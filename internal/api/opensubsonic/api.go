@@ -620,6 +620,12 @@ func legacyRecommendations(recs []db.Recommendation) bool {
 		if r.Name == "For You · Mix" || strings.HasPrefix(r.Name, "For You · Mix ") {
 			return true
 		}
+		// Anchor-named rows generated before the reason stopped repeating the
+		// title ("K-Pop. Built around …") need one rewrite too.
+		anchor := strings.TrimPrefix(r.Name, "For You · ")
+		if anchor != "" && strings.HasPrefix(r.Comment, anchor+". ") {
+			return true
+		}
 	}
 	return false
 }
