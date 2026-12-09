@@ -93,7 +93,7 @@ func (h *Handler) deletePlaylist(w http.ResponseWriter, r *http.Request, p *auth
 }
 
 func (h *Handler) respondPlaylist(w http.ResponseWriter, r *http.Request, uid, id string) {
-	pl, tracks, err := h.DB.GetPlaylist(r.Context(), id)
+	pl, tracks, err := h.DB.GetPlaylistFor(r.Context(), id, uid)
 	if err != nil {
 		h.fail(w, r, err)
 		return

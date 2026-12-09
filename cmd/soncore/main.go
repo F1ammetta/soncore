@@ -53,6 +53,13 @@ func run() error {
 	oldMask := syscall.Umask(0o077)
 	defer syscall.Umask(oldMask)
 
+	// `soncore import …` is a maintenance command: it works on the database
+	// file and exits, so it must not load the runtime config (which creates the
+	// data directory) or start the server.
+	if len(os.Args) > 1 && os.Args[1] == "import" {
+		return runImport(context.Background(), os.Args[2:])
+	}
+
 	cfg, err := config.Load()
 	if err != nil {
 		return err

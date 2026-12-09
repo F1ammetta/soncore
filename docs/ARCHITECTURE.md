@@ -561,24 +561,25 @@ Opus) are recorded as `unsupported:<ext>` instead of being retried forever.
 
 | Playlist | Basis |
 |---|---|
-| `For You · Mix 1..3` | k-means over the neighbourhood of the tracks you played; ordered by harmonic/tempo transitions and an energy arc |
+| `For You · <anchor>` ×2–6 | k-means over the neighbourhood of the tracks you played; named after a dominant seed artist, genre, tag pair, or tempo/energy shape; ordered by harmonic/tempo transitions and an energy arc |
 | `On Repeat` | started ≥ 3 times in the last 30 days |
 | `Fresh Finds` | never played, nearest to what you finish |
 | `Rediscover` | finished (or repeatedly played) but not heard in 30 days |
-| `For You · <genre>` ×≤2 | a real tag with ≥ 25 tracks, ranked by listening |
-| `For You · <preset>` ×≤2 | CLAP text prompts above a measured similarity floor |
 
 Every generated playlist has a composed cover, a one-line reason in its comment,
-`readonly` and `validUntil`. At most ten exist. They are real Subsonic playlists
-with ids that persist across regeneration and temporary disappearance, so
-clients update instead of importing a new copy. Clusters, anchors and presets
-regenerate daily; Fresh/Rediscover/On Repeat every six hours, and early once
-five new distinct tracks (or ten plays) arrive.
+`readonly` and `validUntil`. The cluster count scales with the evidence (2–6,
+never a fixed three), and there are no library-wide genre or preset shelves:
+those were identical for every account. They are real Subsonic playlists with
+ids that persist across regeneration and temporary disappearance, so clients
+update instead of importing a new copy. Clusters regenerate daily;
+Fresh/Rediscover/On Repeat every six hours, and early once five new distinct
+tracks (or ten plays) arrive.
 
 Clusters are built from plays, not library density: a new genre claims its own
-mix. Sessions feed a personal co-listening graph. Cluster names are stable
-(`Mix N`) because clients dedupe by name; the descriptor and seed artists live
-in the reason.
+mix. Sessions feed a personal co-listening graph. The anchor name is frozen for
+the life of the slot (ADR-057), so a content shift does not look like a new
+playlist in name-keyed clients; the reason names the artists actually in the
+playlist.
 
 ### Acoustic map
 

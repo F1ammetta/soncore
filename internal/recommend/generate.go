@@ -22,30 +22,43 @@ import (
 )
 
 const (
-	// DefaultRefreshIntervalMins is daily regeneration for clusters, anchors
-	// and presets.
+	// DefaultRefreshIntervalMins is daily regeneration for the clusters.
 	DefaultRefreshIntervalMins = 1440
 	// DefaultFreshIntervalMins is 6 h: a track just played should leave Fresh
 	// the same day, not tomorrow.
 	DefaultFreshIntervalMins = 360
-	// DefaultClusters is how many sonic playlists to generate.
-	DefaultClusters = 3
 	// DefaultSize is the number of tracks per generated playlist.
 	DefaultSize = 30
 	// RediscoverAfter is how long a loved track must rest before resurfacing.
 	RediscoverAfter = 30 * 24 * time.Hour
 	// maxPerArtist keeps one artist from owning a playlist.
 	maxPerArtist = 3
-	// maxClusterSample bounds k-means input. The full library is still loaded
-	// for metadata and anchors; clustering a deterministic sample keeps a
-	// 100k-track install from spending minutes per user per refresh.
+	// maxClusterSample bounds k-means input. byID stays complete so
+	// names/reasons still resolve for every sampled track; clustering a
+	// deterministic sample keeps a 100k-track install from spending minutes per
+	// user per refresh.
 	maxClusterSample = 12000
+	// autoCluster bounds. The lower bound keeps two regions from being split
+	// into a single undifferentiated shelf; the upper bound keeps the playlist
+	// drawer readable once Fresh/Rediscover/On Repeat are added. Choosing the
+	// exact k from cluster quality is backlog work (B-16).
+	minClusters = 2
+	maxClusters = 6
+	// minRepeatTracks is the smallest On Repeat worth creating.
+	minRepeatTracks = 5
+	// maxOverlap is the share of the shorter list that may already appear in
+	// another generated playlist before the new one is dropped as a duplicate.
+	maxOverlap = 0.6
+	// maxTasteSeeds caps how many played tracks define the neighbourhood; the
+	// pool score is a max over seeds, so more than this is wasted work.
+	maxTasteSeeds = 64
 )
 
 // Options controls generation.
 type Options struct {
 	UserID string
-	// Clusters and Size default to DefaultClusters / DefaultSize.
+	// Clusters and Size default to an automatically chosen count (see
+	// autoClusterCount) and DefaultSize.
 	Clusters int
 	Size     int
 	// RefreshIntervalMins is stored with each generated playlist (default
@@ -54,20 +67,6 @@ type Options struct {
 	RefreshIntervalMins int
 	// FreshIntervalMins is the cadence for fresh/rediscover (default 6 h).
 	FreshIntervalMins int
-	// EmbedText, when set, enables semantic preset playlists.
-	EmbedText func(ctx context.Context, prompt string) ([]float32, error)
-	// MinGenreTracks is the smallest genre that earns an anchor playlist
-	// (default 25).
-	MinGenreTracks int
-	// MaxPlaylists caps the total number of generated playlists (default 8).
-	MaxPlaylists int
-	// MinPresetTracks is the smallest semantic preset worth creating
-	// (default 12).
-	MinPresetTracks int
-	// PresetFloor is the minimum top similarity for a semantic preset. It is a
-	// quality gate: a prompt with no strong match in this library creates
-	// nothing rather than a plausible-looking playlist of the wrong music.
-	PresetFloor float64
 	// Now is injectable for tests.
 	Now time.Time
 }
@@ -88,25 +87,25 @@ func (o Options) intervalFor(kind string) int {
 	return base
 }
 
-func (o Options) minGenreTracks() int {
-	if o.MinGenreTracks > 0 {
-		return o.MinGenreTracks
+// autoClusterCount chooses how many playlist regions to make from the amount
+// of evidence available.
+//
+// It is deliberately a size heuristic, not a quality metric: 1,900 analysed
+// tracks support six regions, while twenty listens cannot support more than a
+// couple. Choosing k from cluster quality (silhouette, intersection coherence)
+// is backlog work B-16; this only replaces the old fixed three.
+func autoClusterCount(n int) int {
+	if n <= 0 {
+		return minClusters
 	}
-	return 25
-}
-
-func (o Options) maxPlaylists() int {
-	if o.MaxPlaylists > 0 {
-		return o.MaxPlaylists
+	k := int(math.Round(math.Sqrt(float64(n) / 8)))
+	if k < minClusters {
+		k = minClusters
 	}
-	return 10
-}
-
-func (o Options) minPresetTracks() int {
-	if o.MinPresetTracks > 0 {
-		return o.MinPresetTracks
+	if k > maxClusters {
+		k = maxClusters
 	}
-	return minPreset
+	return k
 }
 
 func (o Options) now() time.Time {
@@ -130,10 +129,6 @@ type Generated struct {
 // Generate builds every recommendation playlist for a user. It is pure with
 // respect to the database (no writes); Refresh persists the result.
 func Generate(ctx context.Context, d *db.DB, opt Options) ([]Generated, error) {
-	clusters := opt.Clusters
-	if clusters <= 0 {
-		clusters = DefaultClusters
-	}
 	size := opt.Size
 	if size <= 0 {
 		size = DefaultSize
@@ -149,13 +144,11 @@ func Generate(ctx context.Context, d *db.DB, opt Options) ([]Generated, error) {
 	}
 	if len(embeddings) == 0 {
 		// No CLAP model/backfill yet: fall back to the 22-d acoustic vectors so
-		// recommendations still work. Text prompts cannot be compared with
-		// acoustic vectors, so semantic presets stay disabled in this mode.
+		// recommendations still work.
 		embeddings, err = d.AllTrackVectors(ctx)
 		if err != nil {
 			return nil, err
 		}
-		opt.EmbedText = nil
 	}
 	taste, err := d.TrackTaste(ctx, opt.UserID)
 	if err != nil {
@@ -163,25 +156,18 @@ func Generate(ctx context.Context, d *db.DB, opt Options) ([]Generated, error) {
 	}
 
 	// Tracks the listener keeps skipping are not recommendations right now.
-	// Drop them from the catalogue view so clusters, anchors, presets and Fresh
-	// all inherit the veto.
+	// Drop them from the catalogue view so clusters and Fresh both inherit the
+	// veto.
 	suppressed := suppressedSet(taste)
 
 	byID := make(map[string]db.Track, len(tracks))
 	ids := make([]string, 0, len(tracks))
-	genreMembers := map[string][]string{} // lower-case tag -> track ids
-	genreLabel := map[string]string{}
 	for _, t := range tracks {
 		if len(embeddings[t.ID]) == 0 || suppressed[t.ID] {
 			continue
 		}
 		byID[t.ID] = t
 		ids = append(ids, t.ID)
-		for _, g := range splitGenres(t.Genre) {
-			key := strings.ToLower(g)
-			genreMembers[key] = append(genreMembers[key], t.ID)
-			genreLabel[key] = g
-		}
 	}
 	if len(ids) < 8 {
 		return nil, nil
@@ -208,6 +194,14 @@ func Generate(ctx context.Context, d *db.DB, opt Options) ([]Generated, error) {
 	}
 	co := buildCoListen(ctx, d, opt.UserID, byID, opt.now())
 	played := tasteSeeds(taste, ids)
+	clusters := opt.Clusters
+	if clusters <= 0 {
+		evidence := len(ids)
+		if len(taste) >= minTastePlays {
+			evidence = len(taste)
+		}
+		clusters = autoClusterCount(evidence)
+	}
 	out = append(out, buildClusters(ids, embeddings, weights, taste, byID, features,
 		played, clusters, size, usedNames, co)...)
 
@@ -329,276 +323,7 @@ func Generate(ctx context.Context, d *db.DB, opt Options) ([]Generated, error) {
 		}
 	}
 
-	out = append(out, generateAnchors(ctx, d, opt, ids, embeddings, features, byID,
-		genreMembers, genreLabel, taste, usedNames, len(out), size)...)
-
 	return out, nil
-}
-
-// presets are the semantic anchors. Prompts are written in English because
-// CLAP's text encoder is English-biased; the acoustic centroid of lexically
-// matched tracks is blended in at query time to help other languages.
-var presets = []struct {
-	Name   string
-	Prompt string
-}{
-	{"Metal", "metal, distorted guitars, double kick drums, aggressive"},
-	{"K-Pop", "korean pop, idol group, polished production, dance"},
-	{"Chinese Folk", "chinese folk, guzheng, traditional, pentatonic, acoustic"},
-	{"Jazz", "jazz, upright bass, brushed drums, saxophone"},
-	{"Classical", "orchestral, strings, piano, concert hall, reverb"},
-	{"Hip-Hop", "hip hop, rap vocals, 808 bass, drum machine"},
-	{"Ambient", "ambient, drones, no drums, spacious, slow"},
-	{"Electronic", "electronic, synthesizers, four on the floor, dance"},
-}
-
-// maxGenreAnchors and maxPresets bound the extra playlists; the overall cap in
-// Options keeps a client's playlist drawer readable (6-8 is the practical
-// maximum before manual playlists get buried).
-const (
-	maxGenreAnchors = 2
-	maxPresets      = 2
-	// presetSpread keeps only tracks close to the best match.
-	presetSpread    = 0.06
-	minPreset       = 12
-	minAnchorTracks = 5
-	minRepeatTracks = 5
-	maxOverlap      = 0.6
-	// maxTasteSeeds caps how many played tracks define the neighbourhood; the
-	// pool score is a max over seeds, so more than this is wasted work.
-	maxTasteSeeds = 64
-	// defaultPresetFloor is calibrated on the reference library: a genre that
-	// is really present ("metal") scored 0.815, one that is absent ("chinese
-	// folk", which matched generic acoustic music) scored 0.746. Setting the
-	// gate between them means a prompt with no real match creates nothing
-	// instead of a plausible-looking playlist of the wrong music.
-	defaultPresetFloor = 0.78
-)
-
-// presetVector is a preset prompt already embedded, so a generation run embeds
-// each prompt once and can order them by relevance to the listener.
-type presetVector struct {
-	Name string
-	Vec  []float32
-}
-
-// embedPresets embeds every preset prompt and, when there is listening history,
-// orders them by similarity to the taste centroid. Without history the
-// declaration order is kept. This is why the preset slots follow the listener
-// instead of always being the first two prompts in the list.
-func embedPresets(ctx context.Context, opt Options, tasteVec []float32) []presetVector {
-	if opt.EmbedText == nil {
-		return nil
-	}
-	out := make([]presetVector, 0, len(presets))
-	for _, p := range presets {
-		vec, err := opt.EmbedText(ctx, p.Prompt)
-		if err != nil || len(vec) == 0 {
-			continue
-		}
-		out = append(out, presetVector{Name: p.Name, Vec: vec})
-	}
-	if len(tasteVec) > 0 && len(out) > 1 {
-		sort.SliceStable(out, func(i, j int) bool {
-			si, sj := similarity(tasteVec, out[i].Vec), similarity(tasteVec, out[j].Vec)
-			if si != sj {
-				return si > sj
-			}
-			return out[i].Name < out[j].Name
-		})
-	}
-	return out
-}
-
-// genreEntry is one tag and the evidence for naming a playlist after it.
-type genreEntry struct {
-	key   string
-	n     int
-	plays int
-}
-
-// rankGenres orders tags for anchors: a genre the user actually listens to
-// outranks a bigger one they ignore, and with no history this degenerates to
-// size ordering. Deterministic on ties.
-func rankGenres(members map[string][]string, taste map[string]db.TrackTaste) []genreEntry {
-	out := make([]genreEntry, 0, len(members))
-	for key, ids := range members {
-		plays := 0
-		for _, id := range ids {
-			plays += taste[id].Plays
-		}
-		out = append(out, genreEntry{key: key, n: len(ids), plays: plays})
-	}
-	sort.Slice(out, func(i, j int) bool {
-		a, b := out[i], out[j]
-		if (a.plays > 0) != (b.plays > 0) {
-			return a.plays > 0
-		}
-		if a.plays != b.plays {
-			return a.plays > b.plays
-		}
-		if a.n != b.n {
-			return a.n > b.n
-		}
-		return a.key < b.key
-	})
-	return out
-}
-
-// candidatePresets decides which presets may be considered. With listening
-// history only the closest `maxPresets` are eligible: if one of them is already
-// covered by a genre anchor, substituting a further-away prompt would make the
-// slot library-driven again. Without history the declaration order is kept.
-func candidatePresets(ptvs []presetVector, tasteActive bool) []presetVector {
-	if !tasteActive || len(ptvs) <= maxPresets {
-		return ptvs
-	}
-	return ptvs[:maxPresets]
-}
-
-// generateAnchors adds tag-backed genre playlists and semantic presets.
-//
-// Genre anchors win over presets (a real tag is stronger evidence), but both are
-// capped and any playlist whose tracks mostly duplicate an existing one is
-// skipped. This is what produces "For You · Metal" or "For You · Chinese Folk"
-// when the library supports them.
-func generateAnchors(
-	ctx context.Context,
-	d *db.DB,
-	opt Options,
-	ids []string,
-	embeddings map[string][]float32,
-	features map[string]db.AudioFeatures,
-	byID map[string]db.Track,
-	genreMembers map[string][]string,
-	genreLabel map[string]string,
-	taste map[string]db.TrackTaste,
-	used map[string]bool,
-	existing int,
-	size int,
-) []Generated {
-	var out []Generated
-	limit := opt.maxPlaylists()
-
-	// -------------------------------------------------------- genre anchors
-	genres := rankGenres(genreMembers, taste)
-
-	anchors := 0
-	for _, g := range genres {
-		if anchors >= maxGenreAnchors || existing+len(out) >= limit {
-			break
-		}
-		if g.n < opt.minGenreTracks() {
-			continue // listened-to genres can be small; keep scanning
-		}
-		name := "For You · " + genreLabel[g.key]
-		if used[strings.ToLower(name)] {
-			continue
-		}
-		centroid, ok := centroid(genreMembers[g.key], embeddings)
-		if !ok {
-			continue
-		}
-		ranked := rankBySimilarity(genreMembers[g.key], centroid, embeddings)
-		pool := capPerArtist(ranked, byID)
-		ordered := order(pool, size, func(id string) float64 {
-			return similarity(embeddings[id], centroid)
-		}, features, embeddings, taste)
-		if len(ordered) < minAnchorTracks {
-			continue
-		}
-		if overlapsAny(ordered, out, maxOverlap) {
-			continue
-		}
-		used[strings.ToLower(name)] = true
-		out = append(out, Generated{
-			Kind:     "genre",
-			Key:      "genre:" + slug(g.key),
-			Name:     name,
-			TrackIDs: ordered,
-			Reason:   "Your " + genreLabel[g.key] + " shelf, ordered by what you play.",
-		})
-		anchors++
-	}
-
-	// ------------------------------------------------------- semantic presets
-	tasteVec, _ := tasteCentroid(taste, embeddings)
-	ptvs := candidatePresets(embedPresets(ctx, opt, tasteVec), len(tasteVec) > 0)
-	if len(ptvs) == 0 {
-		return out
-	}
-	presetCount := 0
-	for _, p := range ptvs {
-		if presetCount >= maxPresets || existing+len(out) >= limit {
-			break
-		}
-		name := "For You · " + p.Name
-		if used[strings.ToLower(name)] {
-			continue
-		}
-
-		blob, err := db.SerializeVector(p.Vec)
-		if err != nil {
-			continue
-		}
-		hits, err := d.SimilarTracksByEmbedding(ctx, blob, 200)
-		if err != nil || len(hits) == 0 {
-			continue
-		}
-
-		// Require a real top match, then keep only tracks near it. Relative
-		// thresholds adapt to the model instead of hard-coding a cosine.
-		top := hits[0].Similarity
-		floor := opt.PresetFloor
-		if floor <= 0 {
-			floor = defaultPresetFloor
-		}
-		if top < floor {
-			continue
-		}
-		cutoff := top - presetSpread
-		var candidates []string
-		prior := map[string]float64{}
-		for _, h := range hits {
-			if h.Similarity < cutoff {
-				break
-			}
-			if len(candidates) >= size*2 {
-				break
-			}
-			candidates = append(candidates, h.TrackID)
-			prior[h.TrackID] = h.Similarity
-		}
-		minTracks := opt.minPresetTracks()
-		if len(candidates) < minTracks {
-			continue
-		}
-		sort.SliceStable(candidates, func(i, j int) bool {
-			if prior[candidates[i]] != prior[candidates[j]] {
-				return prior[candidates[i]] > prior[candidates[j]]
-			}
-			return candidates[i] < candidates[j]
-		})
-		pool := capPerArtist(candidates, byID)
-		ordered := order(pool, size, func(id string) float64 { return prior[id] }, features, embeddings, taste)
-		if len(ordered) < minTracks {
-			continue
-		}
-		if overlapsAny(ordered, out, maxOverlap) {
-			continue
-		}
-
-		used[strings.ToLower(name)] = true
-		out = append(out, Generated{
-			Kind:     "preset",
-			Key:      "preset:" + slug(p.Name),
-			Name:     name,
-			TrackIDs: ordered,
-			Reason:   "The " + p.Name + " sound in your library, close to what you listen to.",
-		})
-		presetCount++
-	}
-	return out
 }
 
 // overlapsAny reports whether more than `threshold` of the shorter list is
@@ -627,24 +352,6 @@ func overlapsAny(candidate []string, existing []Generated, threshold float64) bo
 		}
 	}
 	return false
-}
-
-func slug(s string) string {
-	var b strings.Builder
-	dash := false
-	for _, r := range strings.ToLower(s) {
-		switch {
-		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
-			b.WriteRune(r)
-			dash = false
-		default:
-			if !dash && b.Len() > 0 {
-				b.WriteByte('-')
-				dash = true
-			}
-		}
-	}
-	return strings.TrimRight(b.String(), "-")
 }
 
 // Refresh regenerates the user's recommendations and removes playlists that no
@@ -679,13 +386,21 @@ func Refresh(ctx context.Context, d *db.DB, opt Options) (int, error) {
 		prev := byKey[key]
 		delete(byKey, key)
 
+		// Keep the name a slot already has so a content shift does not look
+		// like a new playlist in clients that dedupe by name. The old
+		// "For You · Mix N" labels are renamed once to the anchor name.
+		name := g.Name
+		if prev.Name != "" && !legacySlotName(prev.Name) {
+			name = prev.Name
+		}
+
 		_, err := d.SaveRecommendation(ctx, db.Recommendation{
 			ID:                  prev.ID,
 			PlaylistID:          prev.PlaylistID,
 			UserID:              opt.UserID,
 			Kind:                g.Kind,
 			Key:                 g.Key,
-			Name:                g.Name,
+			Name:                name,
 			Comment:             g.Reason,
 			RefreshIntervalMins: opt.intervalFor(g.Kind),
 		}, g.TrackIDs)
@@ -700,6 +415,12 @@ func Refresh(ctx context.Context, d *db.DB, opt Options) (int, error) {
 		}
 	}
 	return len(generated), nil
+}
+
+// legacySlotName reports the pre-ADR-056 name scheme. Those rows are renamed
+// once to an anchor name instead of being frozen like a current slot.
+func legacySlotName(name string) bool {
+	return name == "For You · Mix" || strings.HasPrefix(name, "For You · Mix ")
 }
 
 // ---------------------------------------------------------------- clustering
@@ -911,19 +632,18 @@ func tasteClusters(
 		if overlapsAny(ordered, out, maxOverlap) {
 			continue
 		}
-		// Stable slot name: clients key imported playlists by name, so a
-		// rename looks like a new playlist and leaves the old copy behind.
-		// The descriptive label moves to the reason, which can change freely.
-		descriptor := strings.TrimPrefix(pickName(ordered, byID, features,
-			map[string]bool{}, map[string]bool{}), "For You · ")
-		name := fmt.Sprintf("For You · Mix %d", len(out)+1)
-		used[strings.ToLower(name)] = true
+		// Name the playlist after the evidence that produced it: a dominant
+		// seed artist, else a genre/tag pair, else its tempo/energy shape.
+		// Refresh freezes that name for the life of the slot (ADR-057), so a
+		// later shift in contents does not look like a new playlist in
+		// name-keyed clients.
+		name := clusterName(ordered, seeds, byID, features, used)
 		out = append(out, Generated{
 			Kind:     "cluster",
 			Key:      fmt.Sprintf("cluster-%d", len(out)+1),
 			Name:     name,
 			TrackIDs: ordered,
-			Reason:   clusterReason(descriptor, seeds, byID),
+			Reason:   clusterReason(ordered, byID, true),
 		})
 	}
 	return out
@@ -969,16 +689,13 @@ func libraryClusters(
 			continue
 		}
 		ordered = narrativeOrder(ordered, features)
-		descriptor := strings.TrimPrefix(pickName(ordered, byID, features,
-			map[string]bool{}, map[string]bool{}), "For You · ")
-		name := fmt.Sprintf("For You · Mix %d", len(out)+1)
-		used[strings.ToLower(name)] = true
+		name := pickName(ordered, byID, features, used)
 		out = append(out, Generated{
 			Kind:     "cluster",
 			Key:      fmt.Sprintf("cluster-%d", len(out)+1),
 			Name:     name,
 			TrackIDs: ordered,
-			Reason:   clusterReason(descriptor, played, byID),
+			Reason:   clusterReason(ordered, byID, false),
 		})
 	}
 	return out
@@ -1138,33 +855,54 @@ func suppressedSet(taste map[string]db.TrackTaste) map[string]bool {
 	return out
 }
 
-// clusterReason explains a cluster in one sentence. The descriptive label
-// (genre/artist/mood) lives here rather than in the name, because names must
-// stay stable across refreshes while the reason is free to change.
-func clusterReason(descriptor string, seeds []string, byID map[string]db.Track) string {
-	var artists []string
-	seen := map[string]bool{}
-	for _, id := range seeds {
-		name := byID[id].ArtistName
-		if name == "" || seen[name] {
+// clusterReason explains a cluster in one sentence. It describes the tracks
+// the playlist actually contains, not a global seed set: every cluster gets its
+// own artists. The anchor (genre/artist/mood) is the playlist name, so it is
+// not repeated here.
+func clusterReason(trackIDs []string, byID map[string]db.Track, fromListening bool) string {
+	counts := map[string]int{}
+	labels := map[string]string{}
+	for _, id := range trackIDs {
+		key := artistKey(byID[id])
+		if key == "" {
 			continue
 		}
-		seen[name] = true
-		artists = append(artists, name)
-		if len(artists) == 2 {
-			break
+		counts[key]++
+		labels[key] = byID[id].ArtistName
+	}
+	type entry struct {
+		name string
+		n    int
+	}
+	list := make([]entry, 0, len(counts))
+	for key, n := range counts {
+		list = append(list, entry{labels[key], n})
+	}
+	sort.Slice(list, func(i, j int) bool {
+		if list[i].n != list[j].n {
+			return list[i].n > list[j].n
 		}
+		return list[i].name < list[j].name
+	})
+	if len(list) > 2 {
+		list = list[:2]
 	}
-	switch len(artists) {
-	case 1:
-		return descriptor + ". Built around " + artists[0] + ", which you have been playing."
-	case 2:
-		return descriptor + ". Built around " + artists[0] + " and " + artists[1] + ", which you have been playing."
+
+	names := make([]string, len(list))
+	for i, e := range list {
+		names[i] = e.name
 	}
-	if descriptor != "" {
-		return descriptor + ". A corner of your library you have not explored yet."
+	switch {
+	case fromListening && len(names) == 1:
+		return "Built around " + names[0] + ", which you have been playing."
+	case fromListening && len(names) == 2:
+		return "Built around " + names[0] + " and " + names[1] + ", which you have been playing."
+	case len(names) == 1:
+		return "A distinct region of your library, around " + names[0] + "."
+	case len(names) == 2:
+		return "A distinct region of your library, around " + names[0] + " and " + names[1] + "."
 	}
-	return "Built from what you have been playing lately."
+	return "A distinct region of your library, chosen by sound."
 }
 
 // tasteSeeds returns the tracks the user has played, most recent first and
@@ -1485,18 +1223,78 @@ func capPerArtist(ranked []string, byID map[string]db.Track) []string {
 	return out
 }
 
+// clusterName anchors a playlist to something the listener can recognise: the
+// artist that dominates the plays behind it, a genre, a tag pair, or its
+// tempo/energy shape. `used` keeps names unique across the generated set.
+func clusterName(trackIDs, seeds []string, byID map[string]db.Track, features map[string]db.AudioFeatures, used map[string]bool) string {
+	if name, ok := seedArtistName(trackIDs, seeds, byID, used); ok {
+		return name
+	}
+	return pickName(trackIDs, byID, features, used)
+}
+
+// seedArtistName names a taste cluster after the artist that dominates the
+// tracks the listener played into it. Track-level naming cannot see this:
+// capPerArtist limits any artist to three songs in a 30-track list, so a 20 %
+// share is unreachable even when the cluster was seeded entirely by one
+// artist. Two in five seeds is an artist phase, not a stray feature. The
+// artist must also appear in the playlist itself: a name may not describe
+// tracks that were filtered out of the result.
+func seedArtistName(trackIDs, seeds []string, byID map[string]db.Track, used map[string]bool) (string, bool) {
+	if len(seeds) < 4 {
+		return "", false
+	}
+	counts := map[string]int{}
+	labels := map[string]string{}
+	for _, id := range seeds {
+		t := byID[id]
+		key := artistKey(t)
+		if key == "" {
+			continue
+		}
+		counts[key]++
+		labels[key] = t.ArtistName
+	}
+	bestKey, best := "", 0
+	for key, n := range counts {
+		if n > best || (n == best && key < bestKey) {
+			bestKey, best = key, n
+		}
+	}
+	if bestKey == "" || best*10 < len(seeds)*4 {
+		return "", false
+	}
+	present := false
+	for _, id := range trackIDs {
+		if artistKey(byID[id]) == bestKey {
+			present = true
+			break
+		}
+	}
+	if !present {
+		return "", false
+	}
+	name := "For You · " + labels[bestKey]
+	if used[strings.ToLower(name)] {
+		return "", false
+	}
+	used[strings.ToLower(name)] = true
+	return name, true
+}
+
 // pickName names a playlist honestly, from the tracks it actually contains.
 //
 //  1. a genre covering >= 25% of the tracks;
 //  2. otherwise an artist covering >= 20% (a playlist can *be* one artist);
-//  3. otherwise a tempo/energy label ("Soft Downtempo", "Driving Uptempo").
+//  3. otherwise a tag pair covering a quarter together;
+//  4. otherwise a tempo/energy label ("Soft Downtempo", "Driving Uptempo").
 //
 // Names are unique across the generated set. Labelling a mostly-untagged
 // playlist after three tracks is how "For You · Pop 2" happened.
-func pickName(trackIDs []string, byID map[string]db.Track, features map[string]db.AudioFeatures, used, reserved map[string]bool) string {
+func pickName(trackIDs []string, byID map[string]db.Track, features map[string]db.AudioFeatures, used map[string]bool) string {
 	total := len(trackIDs)
 	if total == 0 {
-		return "For You · Mix"
+		return "For You · Assorted"
 	}
 
 	genres := map[string]int{}
@@ -1517,20 +1315,60 @@ func pickName(trackIDs []string, byID map[string]db.Track, features map[string]d
 		}
 	}
 
-	if name, ok := bestCandidate(genres, total, 4, used, reserved); ok {
+	if name, ok := bestCandidate(genres, total, 4, used); ok {
 		return name
 	}
-	if name, ok := bestCandidate(artistLabelOf(artists, artistLabel), total, 5, used, reserved); ok {
+	if name, ok := bestCandidate(artistLabelOf(artists, artistLabel), total, 5, used); ok {
 		return name
 	}
 	// Two tags that together describe a quarter of the playlist beat a mood
 	// label that describes all of them vaguely: "Pop & K-Pop" is both true and
 	// distinguishable from the other clusters, which is what "Uptempo 2" is not.
-	if name, ok := bestPair(genres, total, used, reserved); ok {
+	if name, ok := bestPair(genres, total, used); ok {
 		return name
 	}
 
-	base := "For You · " + moodName(trackIDs, features)
+	return qualifyMood("For You · "+moodName(trackIDs, features), artists, artistLabel, used)
+}
+
+// qualifyMood hands out a tempo/energy name. When it is already taken it
+// qualifies the name with the artist the playlist leans on ("Driving Uptempo ·
+// Ado") instead of numbering it. A library can be uniformly uptempo, in which
+// case several clusters reach this branch; "Driving Uptempo 3" then says
+// nothing about what makes the playlist different.
+func qualifyMood(base string, artists map[string]int, artistLabel map[string]string, used map[string]bool) string {
+	if !used[strings.ToLower(base)] {
+		used[strings.ToLower(base)] = true
+		return base
+	}
+
+	type entry struct {
+		name string
+		n    int
+	}
+	list := make([]entry, 0, len(artists))
+	for key, n := range artists {
+		if name := artistLabel[key]; name != "" {
+			list = append(list, entry{name, n})
+		}
+	}
+	sort.Slice(list, func(i, j int) bool {
+		if list[i].n != list[j].n {
+			return list[i].n > list[j].n
+		}
+		return list[i].name < list[j].name
+	})
+	for i, e := range list {
+		if i == 3 {
+			break
+		}
+		name := base + " · " + e.name
+		if !used[strings.ToLower(name)] {
+			used[strings.ToLower(name)] = true
+			return name
+		}
+	}
+
 	name := base
 	for i := 2; used[strings.ToLower(name)]; i++ {
 		name = fmt.Sprintf("%s %d", base, i)
@@ -1549,7 +1387,7 @@ func artistLabelOf(counts map[string]int, labels map[string]string) map[string]i
 
 // bestCandidate picks the highest-coverage label that reaches `divisor`
 // (1/divisor of the playlist) and is not already used.
-func bestCandidate(counts map[string]int, total, divisor int, used, reserved map[string]bool) (string, bool) {
+func bestCandidate(counts map[string]int, total, divisor int, used map[string]bool) (string, bool) {
 	type entry struct {
 		name string
 		n    int
@@ -1570,7 +1408,7 @@ func bestCandidate(counts map[string]int, total, divisor int, used, reserved map
 		}
 		name := "For You · " + e.name
 		key := strings.ToLower(name)
-		if used[key] || reserved[key] {
+		if used[key] {
 			continue
 		}
 		used[key] = true
@@ -1582,7 +1420,7 @@ func bestCandidate(counts map[string]int, total, divisor int, used, reserved map
 // bestPair names a playlist after its two most common tags when, together, they
 // cover a quarter of it. Both tags must appear at least twice so the name is not
 // built from a single stray track.
-func bestPair(counts map[string]int, total int, used, reserved map[string]bool) (string, bool) {
+func bestPair(counts map[string]int, total int, used map[string]bool) (string, bool) {
 	type entry struct {
 		name string
 		n    int
@@ -1615,7 +1453,7 @@ func bestPair(counts map[string]int, total int, used, reserved map[string]bool) 
 	}
 	name := "For You · " + a.name + " & " + b.name
 	key := strings.ToLower(name)
-	if used[key] || reserved[key] {
+	if used[key] {
 		return "", false
 	}
 	used[key] = true
@@ -1639,7 +1477,7 @@ func moodName(trackIDs []string, features map[string]db.AudioFeatures) string {
 		}
 	}
 	if n == 0 {
-		return "Mix"
+		return "Assorted"
 	}
 	energy /= n
 	brightness /= n
@@ -1681,50 +1519,6 @@ func splitGenres(raw string) []string {
 		out = append(out, f)
 	}
 	return out
-}
-
-// centroid averages the embeddings of a set of tracks and normalises the
-// result. Tracks without an embedding are ignored.
-func centroid(ids []string, vectors map[string][]float32) ([]float32, bool) {
-	dim := 0
-	for _, id := range ids {
-		if v := vectors[id]; len(v) > 0 {
-			dim = len(v)
-			break
-		}
-	}
-	if dim == 0 {
-		return nil, false
-	}
-	sum := make([]float64, dim)
-	count := 0
-	for _, id := range ids {
-		v := vectors[id]
-		if len(v) != dim {
-			continue
-		}
-		for i, x := range v {
-			sum[i] += float64(x)
-		}
-		count++
-	}
-	if count == 0 {
-		return nil, false
-	}
-	out := make([]float32, dim)
-	var norm float64
-	for i := range sum {
-		sum[i] /= float64(count)
-		norm += sum[i] * sum[i]
-	}
-	if norm <= 1e-12 {
-		return nil, false
-	}
-	norm = math.Sqrt(norm)
-	for i := range sum {
-		out[i] = float32(sum[i] / norm)
-	}
-	return out, true
 }
 
 // tasteWeight is how strongly a track pulls on its cluster centroid.

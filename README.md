@@ -24,8 +24,8 @@ Subsonic client.
   container-only homelabs.
 - **Sonic similarity.** CLAP embeddings plus hand-crafted DSP features, not just
   tags.
-- **Playlists that keep themselves.** For You mixes, On Repeat, Fresh Finds,
-  Rediscover, genre anchors and semantic presets — each with a reason, a cover,
+- **Playlists that keep themselves.** Two to six anchor-named For You mixes,
+  On Repeat, Fresh Finds and Rediscover — each with a reason, a cover,
   `readonly` and a `validUntil` hint.
 - **Harmonic vibe mixing.** Describe a mood; preview the ordered set; publish it
   as a real Subsonic playlist with its own refresh cadence.
@@ -95,6 +95,26 @@ use the container or build from source.
 
 Full guide: [docs/INSTALL.md](docs/INSTALL.md). Environment reference:
 [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
+
+### Importing your listening history
+
+Recommendations start from the plays Soncore has seen, so a fresh install has
+no taste to work with until it has listened for a while. A Last.fm export can
+seed it:
+
+```bash
+soncore import lastfm --file recenttracks.csv --user alice --data /var/lib/soncore
+```
+
+Only plays whose title *and* artist match a track in the library are imported;
+the rest are reported, not guessed at, because the recommenders must never be
+taught a song you own under someone else's name. The import is idempotent
+(re-running the same file adds nothing) and reversible (`--undo` removes the
+imported rows, leaving plays the server recorded itself). `--dry-run` prints the
+match report without writing.
+
+Generated playlists pick the history up on the next recommendation cycle, or
+immediately from the web UI's refresh action.
 
 ## Clients
 

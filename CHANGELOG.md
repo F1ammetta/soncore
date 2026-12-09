@@ -6,6 +6,69 @@ All notable changes to Soncore are documented here. The format follows
 minor releases may include behaviour or data-model changes; they are called out
 in the release notes.
 
+## [0.3.0] - 2026-12-08
+
+Everything a listener sees is now derived from their own listening. The
+recommendation shelf became a handful of clusters named after what is actually
+in them, and a Last.fm export can seed a new account's history.
+
+### Security
+
+- `getPlaylist` returns a playlist only to the account that owns it. Another
+  user's id (including another admin's) is reported as not found, so
+  generated-playlist reasons and contents no longer leak across accounts.
+- `getAlbumList2` `type=recent` and `type=frequent` now aggregate the caller's
+  `playback_events` instead of reading the global `tracks.last_played_at` and
+  `play_count` columns. On a shared install one person's plays appeared on
+  everybody's "recently played" and "most played" shelves.
+- `type=highest` orders by the caller's own ratings. The legacy global
+  `tracks.rating` column stopped being written when ratings became per user
+  (ADR-055), so the list had silently fallen back to alphabetical order.
+
+### Added
+
+- `soncore import lastfm --file EXPORT.csv --user NAME` seeds `playback_events`
+  from a Last.fm export, so recommendations start from real history instead of
+  an empty account. Only plays whose title *and* artist credit resolve to a
+  library track are imported; a title-only match is rejected because a large
+  export is full of songs the library does not have. The import is idempotent
+  (hashed ids plus a 60-second same-track window, so Soncore's own scrobbles
+  are not counted twice), reversible with `--undo`, and reportable with
+  `--dry-run`.
+- Artist credits joined with `•` are split like `;`, so
+  `Nightcord at 25:00 • Kanade Yoisaki` matches a library tagged with either.
+
+### Changed
+
+- Recommendations are clusters only. Genre anchors and CLAP semantic presets
+  were library-wide and produced identical `For You · Hip-Hop/K-Pop/Pop`
+  shelves for every account, so they are no longer generated; the next refresh
+  deletes the old `genre:*`/`preset:*` playlists. CLAP text remains in vibe
+  search.
+- The number of clusters follows the evidence (2–6 with the current heuristic)
+  instead of always three.
+- Clusters are named after an anchor — a dominant seed artist, a genre, a tag
+  pair, or a tempo/energy label — instead of `For You · Mix 1..N`. The name is
+  frozen per slot across refreshes so name-keyed clients do not import
+  duplicates; existing `Mix N` rows are renamed once.
+- A repeated tempo/energy name is qualified with the playlist's artist
+  (`Uptempo · Ado`) rather than numbered (`Uptempo 3`).
+- A cluster's reason describes the artists in that playlist, not one global
+  seed set shared by every card.
+
+### Performance
+
+- The per-user album shelves replace a per-album correlated scan with a single
+  aggregate over the listener's events (14 ms instead of 5.6 s for a
+  9,000-play account).
+
+### Docs
+
+- ADR-056/057, BACKLOG B-16–B-18, architecture, README (history import),
+  CLIENT-QUIRKS (renamed playlists) and site copy updated.
+
+**Full Changelog**: https://github.com/F1ammetta/soncore/compare/v0.2.0...v0.3.0
+
 ## [0.2.0] - 2026-12-06
 
 The post-audit security and robustness release. It changes the ownership model

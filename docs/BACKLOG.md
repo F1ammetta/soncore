@@ -458,3 +458,69 @@ aggregate, or drop them once no query depends on them.
 
 **Revisit if** a second regular user joins, or the Stats page grows per-user
 listening views.
+
+## B-16. Choose the cluster count from cluster quality
+
+**Problem.** `autoClusterCount` (ADR-057) picks `k` from the amount of evidence
+with `sqrt(n/8)`, clamped to 2–6. That is a drawer-size heuristic, not a claim
+that the library divides cleanly into that many regions. Some libraries have
+two clean regions and six noisy ones; a listener with broad taste may need more
+playlists than a metal-only account with the same play count.
+
+**Current mitigation.** The 2–6 clamp keeps the drawer usable, disjoint clusters
+are skipped by `overlapsAny`, and each cluster must reach `minClusterTracks`
+before it becomes a playlist.
+
+**Proposed fix.** Evaluate candidate `k` values against cluster quality rather
+than size: silhouette on a deterministic sample, plus how much the resulting
+playlists overlap and whether each has a distinct anchor. Rank `k` by a
+combined score, and let the winning count vary per user. Measure the cost on
+the 1,931-track reference library before enabling it by default; the refresh
+already runs per user.
+
+**Revisit if** users report too many near-duplicate mixes or ask why a broad
+library only produced two or three.
+
+## B-17. Anchor naming for multi-modal artists
+
+**Problem.** A taste cluster can be named after the artist that supplies 40 % of
+its seed plays (ADR-057), but some artists make deliberately different music
+(Björk, Radiohead, Ling Tosite Sigure). Naming two different clusters after the
+same artist is avoided by the uniqueness check, which then falls back to a
+genre or tempo label — the second cluster loses the useful anchor.
+
+**Current mitigation.** Only one cluster can take an artist name; the rest fall
+back to genre/tag-pair/mood and the reason line still lists the seed artists.
+
+**Proposed fix.** Treat the anchor as artist **plus** a second axis (era, album,
+energy band, or a co-listen neighbour) and allow distinct clusters to share the
+artist with a qualifier, e.g. `For You · Radiohead · Late` vs
+`For You · Radiohead · Guitars`. Test whether the qualifier is learnable from
+the existing features or needs album/era metadata. Keep the name frozen per
+slot (ADR-057) so the qualifier does not churn.
+
+**Revisit if** the reference library grows a second album by an artist that
+already anchors a cluster, or users say two mixes feel like the same station.
+
+## B-18. Save a dynamic playlist as a personal copy
+
+**Problem.** Generated playlists are rewritten in place on every refresh
+(ADR-057). A listener who likes the current selection cannot keep it: they can
+import the playlist into a client, but the server copy moves on at the next
+regeneration, and a client-local edit is not visible to the other clients.
+There is also no way to start from a generated set and keep curating it, because
+non-admin accounts cannot edit the generated playlist at all.
+
+**Proposed fix.** A first-party "save a copy" action on a recommendation (web UI
+plus `/api`) that materialises the playlist's current tracks into a new ordinary
+playlist owned by the listener: a fresh `p…` id, `is_dynamic = 0`, the composed
+cover copied or regenerated, and a default name such as
+`<anchor> (saved 2026-12-08)`. Leave the generated playlist untouched. Copying
+twice must not duplicate a playlist silently — either reuse the previous copy
+for the same recommendation and day, or ask for a name. Record the source
+recommendation id and generation timestamp so the copy can explain where it came
+from. OpenSubsonic has no copy method, so this is a web-UI/`/api` action; a
+Subsonic client cannot trigger it.
+
+**Revisit if** listeners keep importing generated playlists into clients to
+freeze them, or ask for "turn this mix into a playlist I can edit".

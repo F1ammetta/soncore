@@ -1,6 +1,6 @@
 # Development status
 
-Last updated: 2026-12-06. This is the working log: what is done, what is
+Last updated: 2026-12-08. This is the working log: what is done, what is
 verified, and what comes next. For a single coherent description of the whole
 system, read [PROJECT.md](../PROJECT.md). Architecture lives in
 [ARCHITECTURE.md](ARCHITECTURE.md); rationale in [DECISIONS.md](DECISIONS.md).
@@ -596,6 +596,61 @@ profile sending `u=test&p=test`, not from the account being tested.
 * Fit/focus, a full list fallback, keyboard pan/zoom/select, and a search
   filter.
 
+### Done: private playlists and anchor-named clusters (ADR-056/057)
+
+* **Playlist reads are owner-scoped.** `getPlaylist` used a bare id lookup, so
+  any authenticated account (including another admin) could read a playlist it
+  did not own. `GetPlaylistFor` now filters on `user_id` and reports a foreign
+  id as `ErrNotFound`; `getPlaylists` already filtered. A test creates a
+  playlist as alice and checks that both a normal user and a second admin get
+  error 70, while the owner still reads it.
+* **Genre anchors and semantic presets removed.** On the four-account live
+  install the `For You · Hip-Hop/K-Pop/Pop/Metal` shelves were 30/30 identical
+  for every account; only the cluster mixes differed. Recommendations are now
+  clusters + Fresh/Rediscover/On Repeat only. The old `genre:*`/`preset:*` rows
+  are deleted by the next refresh. The CLAP text tower stays in vibe search.
+* **Cluster count follows the data.** `autoClusterCount` uses
+  `clamp(round(sqrt(evidence/8)), 2, 6)` instead of a fixed three; `Options.
+  Clusters` still overrides. Picking k from silhouette/intersection quality is
+  B-16.
+* **Anchor names.** A cluster is named after the artist supplying ≥ 40 % of
+  its seed plays (when that artist is also in the final playlist), else by
+  genre ≥ 25 %, artist ≥ 20 %, tag pair, or tempo/energy. The name is frozen
+  per slot on refresh so name-keyed clients do not see a new playlist; legacy
+  `For You · Mix N` rows are renamed once. Multi-modal artists and qualifiers
+  are B-17.
+* Tests: `TestAutoClusterCount`, `TestClustersUseAnchorNamesNotSlots`,
+  `TestClusterNamesUseDominantSeedArtist`, `TestRefreshRenamesLegacyMixSlots`,
+  `TestRefreshKeepsAnAnchorName`, `TestGenerateCreatesNoLibraryShelves`, and
+  `TestPlaylistReadsAreScopedToTheOwner`.
+
+### Done: external listening history import
+
+* **`soncore import lastfm`** loads a Last.fm CSV export into
+  `playback_events` for one account, so the recommenders see more than the
+  plays the server itself recorded. The command works on the database file and
+  exits; it never starts the server and never loads the runtime config.
+* **Only library-resolvable plays are imported.** A play is kept when its title
+  and artist credit match a track in the catalogue. A title match alone is
+  rejected: a two-year export is full of songs the library does not have, and
+  Last.fm reuses titles across artists ("Supernatural" by NewJeans and ITZY,
+  "CRAZY" by LE SSERAFIM and "Crazy" by Gnarls Barkley). Wrong attribution
+  corrupts taste, which is worse than importing fewer plays. On the reference
+  export 48.5 % of 19,374 plays matched, 4.8 % of them through a collaborator
+  credit the library tags but the export does not.
+* **Bare scrobbles.** Imported rows carry `played_ms = 0`: an export proves a
+  play, not a position. `session_id` stays empty so co-listening is grouped by
+  timestamp gaps. Global `tracks.play_count` is untouched — it is not per-user.
+* **Idempotent.** Event ids are `h` + a SHA-1 of (user, track, timestamp), and
+  a play within 60 s of an existing play of the same track is treated as the
+  same listen. Soncore's own plays are in the export (it scrobbles to Last.fm),
+  and on the live database their timestamps match the export exactly. Clearing
+  is equally id-based: `--undo` deletes only `h…` rows for that user.
+* Tests: `TestParseLastFM*` (header by name, BOM, headerless, bad rows),
+  `TestMatcher` (exact, folding, collaborator credits, repeated titles,
+  different recording), `TestImportPlaybackEventsIsIdempotent`, and
+  `TestImportPlaybackEventsSkipsPlaysAlreadyRecorded`.
+
 ### Remaining
 
 1. Self-service password change (admins can already reset any password).
@@ -647,7 +702,9 @@ digests.
   tags it.
 - Hotfixes branch from `main`, merge to `main`, then merge `main` back into
   `develop`.
-- Never tag `develop`, and never force-push `main` or `develop`.
+- Never tag `develop`, never force-push `main` or `develop`, and do not delete
+  `develop` when merging it into `main` (`--delete-branch` is for topic
+  branches).
 
 `main` remains the default branch and the only branch that publishes releases
 and container tags.

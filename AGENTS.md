@@ -14,10 +14,12 @@ compute plane is a staticlib linked via cgo that performs synchronous DSP/ML
 kernels. Target hardware is a low-power Intel N150; streaming must never
 stutter because of a scan or analysis.
 
-**Current state: v0.2.0.** The OpenSubsonic control plane, Rust DSP + CLAP
+**Current state: v0.3.0.** The OpenSubsonic control plane, Rust DSP + CLAP
 embeddings, lyrics waterfall, similarity endpoints, mix engine, `/api/*`
 session surface, acoustic map (`/explore`) and the embedded Svelte UI (`web/`)
-are implemented and running against a 1,931-track reference library. Remaining
+are implemented and running against a 1,931-track reference library. Play
+history, recommendations and the "recent/most played" album lists are per
+account, and `soncore import lastfm` can seed history from an export. Remaining
 work is the `smart_mixes` refresh loop plus the polish and backlog items in
 `docs/DEVELOPMENT.md` and `docs/BACKLOG.md`.
 
@@ -188,6 +190,16 @@ The first-party UI uses `/api/*` with a session cookie, not Subsonic auth.
   the playlist id stable across refreshes; a new id every day would duplicate
   playlists in every client. Naming must use the tracks actually in the
   playlist, never the whole cluster.
+* **Generated playlists are private to their owner.** `getPlaylist` must use
+  `GetPlaylistFor` (ADR-056). Do not reintroduce a bare-id lookup: the reason
+  line names artists the listener plays.
+* **No library-wide recommendation shelves.** Genre anchors and CLAP presets
+  were identical for every account; recommendations are clusters + Fresh /
+  Rediscover / On Repeat only (ADR-056). Plain genre shelves belong on a shared
+  library surface, not in `internal/recommend`.
+* **Cluster names are anchors frozen per slot.** Renaming every refresh looks
+  like a new playlist to Symfonium; `Refresh` keeps an existing name and only
+  rewrites the old `For You · Mix N` form once (ADR-057).
 * **Play counting is idempotent.** `RecordScrobble` merges reports within 30
   minutes and only moves counters when `counted` flips. Do not add a second
   code path that increments `play_count` directly.
@@ -292,10 +304,12 @@ Do not silently change an ADR; add a new one that supersedes it.
 * Hotfixes branch from `main`, merge to `main`, then merge `main` back into
   `develop`.
 * Never tag `develop`; never force-push `main` or `develop`.
+* Do not delete `develop` when merging it into `main`; `--delete-branch` is for
+  topic branches only.
 
 ## Current work queue
 
-v0.2.0 is released. Next: the `smart_mixes` refresh loop, then the polish list
+v0.3.0 is released. Next: the `smart_mixes` refresh loop, then the polish list
 in `docs/DEVELOPMENT.md`. The Docker path (`Dockerfile`, `compose.yml`) is
 maintained alongside systemd; it builds the same binary on an Ubuntu 24.04 base
 and carries its own libc, so older hosts can run it.
@@ -314,6 +328,10 @@ Smaller follow-ups that are *not* blocking:
 
 * The repository is the source of truth. Do not rewrite published tags or
   history; releases are cut from `main` by `scripts/release.sh`.
+* **Go 1.27's linker rejects the Rust thin-LTO archive** (`.llvmbc` section).
+  CI and release builds pin Go 1.26; locally use
+  `GOTOOLCHAIN=go1.26.0 make build-embed`, or rebuild the staticlib with
+  `CARGO_PROFILE_RELEASE_LTO=false` for a non-LTO link.
 * `ebur128` wants interleaved frames and ≤2 channels for our use; loudness is
   measured at the original sample rate.
 * Symphonia's decode loop must treat `IoError(UnexpectedEof)` as end-of-stream

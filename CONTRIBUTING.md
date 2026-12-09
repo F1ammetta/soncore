@@ -31,6 +31,9 @@ to `main` as possible.
   `develop` so the fix is not lost.
 - Never tag `develop`, never force-push `main`/`develop`, and do not use a
   second long-lived branch per subsystem.
+- Do **not** delete `develop` when merging `develop` into `main`.
+  `--delete-branch` is only for topic branches; deleting the integration branch
+  loses the release merge point.
 
 The release script only runs from a clean `main`; that is deliberate. See
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#branch-model) for the release
