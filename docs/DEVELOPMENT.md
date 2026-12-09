@@ -1,6 +1,6 @@
 # Development status
 
-Last updated: 2026-12-07. This is the working log: what is done, what is
+Last updated: 2026-12-08. This is the working log: what is done, what is
 verified, and what comes next. For a single coherent description of the whole
 system, read [PROJECT.md](../PROJECT.md). Architecture lives in
 [ARCHITECTURE.md](ARCHITECTURE.md); rationale in [DECISIONS.md](DECISIONS.md).

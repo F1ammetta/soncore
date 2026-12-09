@@ -14,10 +14,12 @@ compute plane is a staticlib linked via cgo that performs synchronous DSP/ML
 kernels. Target hardware is a low-power Intel N150; streaming must never
 stutter because of a scan or analysis.
 
-**Current state: v0.2.0.** The OpenSubsonic control plane, Rust DSP + CLAP
+**Current state: v0.3.0.** The OpenSubsonic control plane, Rust DSP + CLAP
 embeddings, lyrics waterfall, similarity endpoints, mix engine, `/api/*`
 session surface, acoustic map (`/explore`) and the embedded Svelte UI (`web/`)
-are implemented and running against a 1,931-track reference library. Remaining
+are implemented and running against a 1,931-track reference library. Play
+history, recommendations and the "recent/most played" album lists are per
+account, and `soncore import lastfm` can seed history from an export. Remaining
 work is the `smart_mixes` refresh loop plus the polish and backlog items in
 `docs/DEVELOPMENT.md` and `docs/BACKLOG.md`.
 
@@ -307,7 +309,7 @@ Do not silently change an ADR; add a new one that supersedes it.
 
 ## Current work queue
 
-v0.2.0 is released. Next: the `smart_mixes` refresh loop, then the polish list
+v0.3.0 is released. Next: the `smart_mixes` refresh loop, then the polish list
 in `docs/DEVELOPMENT.md`. The Docker path (`Dockerfile`, `compose.yml`) is
 maintained alongside systemd; it builds the same binary on an Ubuntu 24.04 base
 and carries its own libc, so older hosts can run it.

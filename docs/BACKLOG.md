@@ -501,3 +501,26 @@ slot (ADR-057) so the qualifier does not churn.
 
 **Revisit if** the reference library grows a second album by an artist that
 already anchors a cluster, or users say two mixes feel like the same station.
+
+## B-18. Save a dynamic playlist as a personal copy
+
+**Problem.** Generated playlists are rewritten in place on every refresh
+(ADR-057). A listener who likes the current selection cannot keep it: they can
+import the playlist into a client, but the server copy moves on at the next
+regeneration, and a client-local edit is not visible to the other clients.
+There is also no way to start from a generated set and keep curating it, because
+non-admin accounts cannot edit the generated playlist at all.
+
+**Proposed fix.** A first-party "save a copy" action on a recommendation (web UI
+plus `/api`) that materialises the playlist's current tracks into a new ordinary
+playlist owned by the listener: a fresh `p…` id, `is_dynamic = 0`, the composed
+cover copied or regenerated, and a default name such as
+`<anchor> (saved 2026-12-08)`. Leave the generated playlist untouched. Copying
+twice must not duplicate a playlist silently — either reuse the previous copy
+for the same recommendation and day, or ask for a name. Record the source
+recommendation id and generation timestamp so the copy can explain where it came
+from. OpenSubsonic has no copy method, so this is a web-UI/`/api` action; a
+Subsonic client cannot trigger it.
+
+**Revisit if** listeners keep importing generated playlists into clients to
+freeze them, or ask for "turn this mix into a playlist I can edit".
