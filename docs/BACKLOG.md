@@ -524,3 +524,67 @@ Subsonic client cannot trigger it.
 
 **Revisit if** listeners keep importing generated playlists into clients to
 freeze them, or ask for "turn this mix into a playlist I can edit".
+
+## B-19. Redesign the telemetry page
+
+**Problem.** The telemetry page is a wall of static numbers. It has no time
+axis, no shape, and no split between "is the server healthy" and "what am I
+listening to". Two of its five sections are just lists (Most played, Recent
+plays), and the second duplicates what the home page already shows. "Skip rate"
+and "avg completion" appear without a baseline, so 25 % means nothing. Nothing
+explains what analysis coverage is still missing or why, and the page looks the
+same for a library of 20 tracks and one of 20,000.
+
+**What the server already knows and does not show.**
+
+- Playback events carry `started_at`, `played_ms`, `completion_ratio`,
+  `was_skipped` and `session_id`, so plays/listening minutes per day and per
+  hour, completion distribution, skip rate trend and session length are all one
+  aggregate away.
+- `tracks` carries `format`, `bitrate`, `sample_rate`, `channels`,
+  `bit_depth` and `created_at`: format mix, average bitrate, and how the library
+  grew over time.
+- `track_audio_features` and `track_vectors_embed` give coverage per analyzer
+  version, plus the distribution of BPM/key/energy and the skip rows that
+  explain why some files are not analysed.
+- Scan state, analyzer backfill queue, Last.fm outbox depth and failures,
+  `smart_mixes`/recommendation state, DB and cover-cache size.
+
+**Proposed redesign.** Three audiences, three sections, in this order.
+
+1. **Listening** (personal, default view). A plays-per-day sparkline for the
+   last 90 days and an hour-of-day heatmap; listening minutes; completion
+   histogram (finished / partial / skipped); top artists, albums and genres by
+   *listening time* rather than play count; new-vs-repeat split; longest
+   sessions. Keep "Most played" but rank by plays, not by average completion —
+   the current ordering puts one-play tracks on top.
+2. **Library** (what the catalogue is). Counts, duration and size totals,
+   format/bitrate mix, genre distribution, growth by month, and analysis
+   coverage split into "analysed", "pending", "skipped (unsupported codec)" with
+   the reason. Make the progress bars explain the remainder instead of just
+   showing a percentage.
+3. **System** (operator). Scan status and last-scan duration/failures, analyzer
+   and embedding queue depth, Last.fm outbox failures, recommendation
+   generation times, DB/WAL/cache size, version and uptime. Admin-only.
+
+Add a short "how to read this" line per section rather than a subtitle that
+covers everything. Empty states should say what will appear once there is
+listening.
+
+**Constraints.** No chart dependency: hand-rolled SVG sparklines and bars, sized
+in the existing Tailwind utilities, inside the initial-route bundle budget.
+Everything must read without colour and respect `prefers-reduced-motion`.
+Time series need an explicit timezone note (server stores UTC).
+
+**API shape.** Extend `/api/stats` with `libraryByFormat`, `growthByMonth` and
+`analysisCoverage`, and add `/api/stats/listening?days=90` for the time series.
+Keep one request for the header counters so the page paints immediately; the
+charts can load after it.
+
+**Open questions.** Should a non-admin see the System section at all (today
+`/api/stats` is session-only, not admin)? Does "Most played" belong on the home
+page instead of here? Is per-day granularity enough, or does the page need
+per-week for libraries with a long history?
+
+**Revisit if** the page is the first thing a new self-hoster opens and cannot
+tell whether the scanner is working.
