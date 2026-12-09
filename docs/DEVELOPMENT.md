@@ -703,8 +703,9 @@ digests.
 - Hotfixes branch from `main`, merge to `main`, then merge `main` back into
   `develop`.
 - Never tag `develop`, never force-push `main` or `develop`, and do not delete
-  `develop` when merging it into `main` (`--delete-branch` is for topic
-  branches).
+  `develop` when merging it into `main`. The repository's "automatically delete
+  head branches" setting is off on purpose: with it on, merging a `develop` PR
+  deletes `develop` no matter what `gh pr merge` was told.
 
 `main` remains the default branch and the only branch that publishes releases
 and container tags.

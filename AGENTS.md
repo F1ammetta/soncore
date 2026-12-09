@@ -304,8 +304,11 @@ Do not silently change an ADR; add a new one that supersedes it.
 * Hotfixes branch from `main`, merge to `main`, then merge `main` back into
   `develop`.
 * Never tag `develop`; never force-push `main` or `develop`.
-* Do not delete `develop` when merging it into `main`; `--delete-branch` is for
-  topic branches only.
+* Do not delete `develop` when merging it into `main`. GitHub deletes the head
+  branch of a merged PR whenever the repository has "automatically delete head
+  branches" enabled, regardless of what `gh pr merge` was told; that setting is
+  off in this repository. If `develop` ever vanishes after a release PR, the
+  local branch still has every commit: push it back before doing anything else.
 
 ## Current work queue
 
