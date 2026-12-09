@@ -624,6 +624,33 @@ profile sending `u=test&p=test`, not from the account being tested.
   `TestRefreshKeepsAnAnchorName`, `TestGenerateCreatesNoLibraryShelves`, and
   `TestPlaylistReadsAreScopedToTheOwner`.
 
+### Done: external listening history import
+
+* **`soncore import lastfm`** loads a Last.fm CSV export into
+  `playback_events` for one account, so the recommenders see more than the
+  plays the server itself recorded. The command works on the database file and
+  exits; it never starts the server and never loads the runtime config.
+* **Only library-resolvable plays are imported.** A play is kept when its title
+  and artist credit match a track in the catalogue. A title match alone is
+  rejected: a two-year export is full of songs the library does not have, and
+  Last.fm reuses titles across artists ("Supernatural" by NewJeans and ITZY,
+  "CRAZY" by LE SSERAFIM and "Crazy" by Gnarls Barkley). Wrong attribution
+  corrupts taste, which is worse than importing fewer plays. On the reference
+  export 48.5 % of 19,374 plays matched, 4.8 % of them through a collaborator
+  credit the library tags but the export does not.
+* **Bare scrobbles.** Imported rows carry `played_ms = 0`: an export proves a
+  play, not a position. `session_id` stays empty so co-listening is grouped by
+  timestamp gaps. Global `tracks.play_count` is untouched — it is not per-user.
+* **Idempotent.** Event ids are `h` + a SHA-1 of (user, track, timestamp), and
+  a play within 60 s of an existing play of the same track is treated as the
+  same listen. Soncore's own plays are in the export (it scrobbles to Last.fm),
+  and on the live database their timestamps match the export exactly. Clearing
+  is equally id-based: `--undo` deletes only `h…` rows for that user.
+* Tests: `TestParseLastFM*` (header by name, BOM, headerless, bad rows),
+  `TestMatcher` (exact, folding, collaborator credits, repeated titles,
+  different recording), `TestImportPlaybackEventsIsIdempotent`, and
+  `TestImportPlaybackEventsSkipsPlaysAlreadyRecorded`.
+
 ### Remaining
 
 1. Self-service password change (admins can already reset any password).

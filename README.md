@@ -96,6 +96,26 @@ use the container or build from source.
 Full guide: [docs/INSTALL.md](docs/INSTALL.md). Environment reference:
 [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
 
+### Importing your listening history
+
+Recommendations start from the plays Soncore has seen, so a fresh install has
+no taste to work with until it has listened for a while. A Last.fm export can
+seed it:
+
+```bash
+soncore import lastfm --file recenttracks.csv --user alice --data /var/lib/soncore
+```
+
+Only plays whose title *and* artist match a track in the library are imported;
+the rest are reported, not guessed at, because the recommenders must never be
+taught a song you own under someone else's name. The import is idempotent
+(re-running the same file adds nothing) and reversible (`--undo` removes the
+imported rows, leaving plays the server recorded itself). `--dry-run` prints the
+match report without writing.
+
+Generated playlists pick the history up on the next recommendation cycle, or
+immediately from the web UI's refresh action.
+
 ## Clients
 
 [Symfonium](https://symfonium.app) is the reference client; Feishin and any
