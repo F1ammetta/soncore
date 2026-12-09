@@ -165,7 +165,7 @@ func TestAlbumListModes(t *testing.T) {
 		AlbumNewest, AlbumRecent, AlbumFrequent, AlbumHighest,
 		AlbumAlphabeticalByName, AlbumAlphabeticalByArtist, AlbumRandom,
 	} {
-		albums, err := d.ListAlbums(ctx, kind, 10, 0, 0, 0, "", "")
+		albums, err := d.ListAlbums(ctx, kind, 10, 0, 0, 0, "", "u1")
 		if err != nil {
 			t.Fatalf("%s: %v", kind, err)
 		}
@@ -175,10 +175,10 @@ func TestAlbumListModes(t *testing.T) {
 	}
 
 	// Year and genre filters.
-	if albums, err := d.ListAlbums(ctx, AlbumByYear, 10, 0, 2000, 2030, "", ""); err != nil || len(albums) != 1 {
+	if albums, err := d.ListAlbums(ctx, AlbumByYear, 10, 0, 2000, 2030, "", "u1"); err != nil || len(albums) != 1 {
 		t.Fatalf("byYear: %d albums, err=%v", len(albums), err)
 	}
-	if albums, err := d.ListAlbums(ctx, AlbumByGenre, 10, 0, 0, 0, "k-pop", ""); err != nil || len(albums) != 1 {
+	if albums, err := d.ListAlbums(ctx, AlbumByGenre, 10, 0, 0, 0, "k-pop", "u1"); err != nil || len(albums) != 1 {
 		t.Fatalf("byGenre: %d albums, err=%v", len(albums), err)
 	}
 
@@ -191,7 +191,7 @@ func TestAlbumListModes(t *testing.T) {
 		t.Fatalf("queue: n=%d current=%d position=%d err=%v", len(queue), current, position, err)
 	}
 
-	if _, err := d.ListAlbums(ctx, "bogus", 10, 0, 0, 0, "", ""); err == nil {
+	if _, err := d.ListAlbums(ctx, "bogus", 10, 0, 0, 0, "", "u1"); err == nil {
 		t.Fatal("expected error for unknown list type")
 	}
 }

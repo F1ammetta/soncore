@@ -114,6 +114,13 @@ func TestArtistAliases(t *testing.T) {
 		t.Errorf("K/DA aliases = %v, want the whole name only", aliases)
 	}
 
+	// A bullet-separated credit list ("Nightcord at 25:00 • Kanade Yoisaki") is
+	// two performers, and the library may tag only the group.
+	if got := artistAliases("Nightcord at 25:00 • Kanade Yoisaki"); len(got) != 3 ||
+		got[0] != "nightcord at 25 00 kanade yoisaki" || got[1] != "nightcord at 25 00" {
+		t.Errorf("aliases = %v", got)
+	}
+
 	aliases := artistAliases("Masiwei; Asen")
 	want := []string{"masiwei asen", "masiwei", "asen"}
 	if len(aliases) != len(want) {

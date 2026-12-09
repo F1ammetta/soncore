@@ -496,18 +496,27 @@ func (d *DB) ListAlbums(ctx context.Context, kind AlbumListType, size, offset, f
 	case AlbumNewest:
 		q = albumSelect + ` ORDER BY al.created_at DESC, al.name COLLATE NOCASE LIMIT ? OFFSET ?`
 		args = []any{size, offset}
-	case AlbumRecent:
-		q = albumSelect + ` WHERE EXISTS (
-		       SELECT 1 FROM tracks t2 WHERE t2.album_id = al.id AND t2.last_played_at IS NOT NULL)
-		     ORDER BY (SELECT MAX(t2.last_played_at) FROM tracks t2 WHERE t2.album_id = al.id) DESC
+	case AlbumRecent, AlbumFrequent:
+		// "Recent" and "most played" are the listener's own history. The
+		// global tracks.last_played_at / play_count columns cannot answer
+		// them: one household account's play would put the album on
+		// everybody's shelf. Aggregate this user's events once rather than
+		// scanning per album.
+		order := "p.last_at DESC"
+		if kind == AlbumFrequent {
+			order = "p.plays DESC, p.last_at DESC"
+		}
+		q = `WITH per_album AS (
+		       SELECT t.album_id AS album_id, MAX(e.started_at) AS last_at, COUNT(*) AS plays
+		       FROM playback_events e
+		       JOIN tracks t ON t.id = e.track_id
+		       WHERE e.user_id = ? AND (e.counted = 1 OR e.played_ms > 0)
+		       GROUP BY t.album_id)
+		     ` + albumSelect + `
+		     JOIN per_album p ON p.album_id = al.id
+		     ORDER BY ` + order + `, al.name COLLATE NOCASE
 		     LIMIT ? OFFSET ?`
-		args = []any{size, offset}
-	case AlbumFrequent:
-		q = albumSelect + ` WHERE (
-		       SELECT COALESCE(SUM(t2.play_count), 0) FROM tracks t2 WHERE t2.album_id = al.id) > 0
-		     ORDER BY (SELECT COALESCE(SUM(t2.play_count), 0) FROM tracks t2 WHERE t2.album_id = al.id) DESC,
-		              al.name COLLATE NOCASE LIMIT ? OFFSET ?`
-		args = []any{size, offset}
+		args = []any{userID, size, offset}
 	case AlbumHighest:
 		q = `SELECT al.id, COALESCE(al.artist_id,''), COALESCE(ar.name,''), al.name, al.sort_name,
 		            COALESCE(al.year,0), al.genre, COALESCE(al.cover_art,''), al.starred_at, al.created_at,
@@ -515,9 +524,12 @@ func (d *DB) ListAlbums(ctx context.Context, kind AlbumListType, size, offset, f
 		            (SELECT COALESCE(SUM(t.duration_ms),0) FROM tracks t WHERE t.album_id=al.id),
 		            (SELECT COALESCE(SUM(t.play_count),0) FROM tracks t WHERE t.album_id=al.id)
 		     FROM albums al LEFT JOIN artists ar ON ar.id=al.artist_id
-		     ORDER BY (SELECT COALESCE(AVG(t.rating),0) FROM tracks t WHERE t.album_id=al.id) DESC,
+		     ORDER BY (SELECT COALESCE(AVG(ua.rating),0) FROM tracks t
+		               JOIN user_annotations ua ON ua.kind = 'track' AND ua.item_id = t.id
+		                    AND ua.user_id = ? AND ua.rating > 0
+		               WHERE t.album_id=al.id) DESC,
 		              al.name COLLATE NOCASE LIMIT ? OFFSET ?`
-		args = []any{size, offset}
+		args = []any{userID, size, offset}
 	case AlbumByYear:
 		q = albumSelect + ` WHERE COALESCE(al.year, 0) BETWEEN ? AND ?
 		     ORDER BY al.year DESC, al.name COLLATE NOCASE LIMIT ? OFFSET ?`

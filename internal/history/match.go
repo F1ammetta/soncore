@@ -277,7 +277,7 @@ func artistAliases(s string) []string {
 }
 
 // splitCredits separates a multi-artist credit. Only ";" and the spaced forms
-// of "&" and "/" count, so "K/DA" and "AC/DC" stay whole. A name built from
+// of "&", "/" and "•" count, so "K/DA" and "AC/DC" stay whole. A name built from
 // those characters ("Earth, Wind & Fire") is over-split, but the full credit is
 // always kept as an alias too, so it still matches as a whole.
 func splitCredits(s string) []string {
@@ -285,6 +285,7 @@ func splitCredits(s string) []string {
 		";", ",",
 		" & ", ",",
 		" / ", ",",
+		" • ", ",", // bullet: how some taggers join a credit list
 	).Replace(s)
 	parts := strings.Split(s, ",")
 	out := parts[:0]
