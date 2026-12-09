@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"math"
 	"time"
 )
 
@@ -71,8 +72,10 @@ type TrackPlayStat struct {
 	TrackDurationM int64   `json:"trackDurationMs"`
 }
 
-// TopCompleted ranks tracks by average completion ratio (not raw play count).
-func (d *DB) TopCompleted(ctx context.Context, limit int) ([]TrackPlayStat, error) {
+// TopCompleted ranks the listener's tracks by average completion ratio (not raw
+// play count). It is per user: the rows name what this account played, so they
+// must not be aggregated across the household.
+func (d *DB) TopCompleted(ctx context.Context, userID string, limit int) ([]TrackPlayStat, error) {
 	if limit <= 0 {
 		limit = 10
 	}
@@ -86,9 +89,10 @@ func (d *DB) TopCompleted(ctx context.Context, limit int) ([]TrackPlayStat, erro
 		FROM playback_events e
 		JOIN tracks t ON t.id = e.track_id
 		LEFT JOIN artists ar ON ar.id = t.artist_id
+		WHERE e.user_id = ?
 		GROUP BY t.id
 		ORDER BY avg_completion DESC, plays DESC
-		LIMIT ?`, limit)
+		LIMIT ?`, userID, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -96,11 +100,18 @@ func (d *DB) TopCompleted(ctx context.Context, limit int) ([]TrackPlayStat, erro
 
 	var out []TrackPlayStat
 	for rows.Next() {
-		var s TrackPlayStat
+		var (
+			s         TrackPlayStat
+			avgPlayed float64
+		)
 		if err := rows.Scan(&s.TrackID, &s.Title, &s.Artist, &s.Plays,
-			&s.AvgCompletion, &s.SkipRate, &s.AvgPlayedMS, &s.TrackDurationM); err != nil {
+			&s.AvgCompletion, &s.SkipRate, &avgPlayed, &s.TrackDurationM); err != nil {
 			return nil, err
 		}
+		// SQLite's AVG is a float. Scanning it into an int64 only worked while
+		// every average happened to be whole; it round-trips through the text
+		// form, so 52710.5 failed with "invalid syntax". Round here instead.
+		s.AvgPlayedMS = int64(math.Round(avgPlayed))
 		out = append(out, s)
 	}
 	return out, rows.Err()
@@ -116,15 +127,16 @@ type PlaybackSummary struct {
 	AvgCompletion float64 `json:"avgCompletion"`
 }
 
-// PlaybackStats aggregates every recorded playback event.
-func (d *DB) PlaybackStats(ctx context.Context) (PlaybackSummary, error) {
+// PlaybackStats aggregates one listener's recorded playback events.
+func (d *DB) PlaybackStats(ctx context.Context, userID string) (PlaybackSummary, error) {
 	var s PlaybackSummary
 	err := d.QueryRowContext(ctx, `
 		SELECT COUNT(*),
 		       COALESCE(SUM(CASE WHEN played_ms > 0 THEN 1 ELSE 0 END), 0),
 		       COALESCE(AVG(was_skipped), 0),
 		       COALESCE(AVG(CASE WHEN played_ms > 0 THEN completion_ratio END), 0)
-		FROM playback_events`).Scan(&s.Events, &s.Positioned, &s.SkipRate, &s.AvgCompletion)
+		FROM playback_events
+		WHERE user_id = ?`, userID).Scan(&s.Events, &s.Positioned, &s.SkipRate, &s.AvgCompletion)
 	return s, err
 }
 

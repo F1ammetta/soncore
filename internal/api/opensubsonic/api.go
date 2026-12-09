@@ -252,12 +252,12 @@ func (h *Handler) apiStats(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
-	playback, err := h.DB.PlaybackStats(ctx)
+	playback, err := h.DB.PlaybackStats(ctx, userID(r.Context()))
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
-	top, err := h.DB.TopCompleted(ctx, 10)
+	top, err := h.DB.TopCompleted(ctx, userID(r.Context()), 10)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return

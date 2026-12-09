@@ -134,7 +134,7 @@ func TestStatsToleratesPlaysWithoutPosition(t *testing.T) {
 	if err := d.RecordScrobble(ctx, "e1", "u1", "t1", "client", 0, true); err != nil {
 		t.Fatal(err)
 	}
-	top, err := d.TopCompleted(ctx, 10)
+	top, err := d.TopCompleted(ctx, "u1", 10)
 	if err != nil {
 		t.Fatalf("TopCompleted: %v", err)
 	}
@@ -144,7 +144,7 @@ func TestStatsToleratesPlaysWithoutPosition(t *testing.T) {
 	if top[0].AvgCompletion != 0 {
 		t.Errorf("avg completion = %v, want 0 for an unknown position", top[0].AvgCompletion)
 	}
-	sum, err := d.PlaybackStats(ctx)
+	sum, err := d.PlaybackStats(ctx, "u1")
 	if err != nil {
 		t.Fatalf("PlaybackStats: %v", err)
 	}
