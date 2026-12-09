@@ -1328,7 +1328,47 @@ func pickName(trackIDs []string, byID map[string]db.Track, features map[string]d
 		return name
 	}
 
-	base := "For You · " + moodName(trackIDs, features)
+	return qualifyMood("For You · "+moodName(trackIDs, features), artists, artistLabel, used)
+}
+
+// qualifyMood hands out a tempo/energy name. When it is already taken it
+// qualifies the name with the artist the playlist leans on ("Driving Uptempo ·
+// Ado") instead of numbering it. A library can be uniformly uptempo, in which
+// case several clusters reach this branch; "Driving Uptempo 3" then says
+// nothing about what makes the playlist different.
+func qualifyMood(base string, artists map[string]int, artistLabel map[string]string, used map[string]bool) string {
+	if !used[strings.ToLower(base)] {
+		used[strings.ToLower(base)] = true
+		return base
+	}
+
+	type entry struct {
+		name string
+		n    int
+	}
+	list := make([]entry, 0, len(artists))
+	for key, n := range artists {
+		if name := artistLabel[key]; name != "" {
+			list = append(list, entry{name, n})
+		}
+	}
+	sort.Slice(list, func(i, j int) bool {
+		if list[i].n != list[j].n {
+			return list[i].n > list[j].n
+		}
+		return list[i].name < list[j].name
+	})
+	for i, e := range list {
+		if i == 3 {
+			break
+		}
+		name := base + " · " + e.name
+		if !used[strings.ToLower(name)] {
+			used[strings.ToLower(name)] = true
+			return name
+		}
+	}
+
 	name := base
 	for i := 2; used[strings.ToLower(name)]; i++ {
 		name = fmt.Sprintf("%s %d", base, i)

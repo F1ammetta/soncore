@@ -1063,3 +1063,28 @@ func TestClusterReasonsDescribeTheirOwnTracks(t *testing.T) {
 		t.Fatalf("clusters share one reason: %v", summarize(got))
 	}
 }
+
+// A library can be uniformly uptempo, so several clusters reach the mood
+// branch. The second one must say something ("Driving Uptempo · Eve"), not
+// become "Driving Uptempo 2".
+func TestMoodNamesAreQualifiedNotNumbered(t *testing.T) {
+	names := []string{"Ado", "Eve", "IU", "Joji", "Kano", "LiSA",
+		"Miku", "Nana", "Owl", "Pia", "Quinn", "Rin"}
+	byID := map[string]db.Track{}
+	features := map[string]db.AudioFeatures{}
+	for i, name := range names {
+		id := fmt.Sprintf("t%d", i)
+		byID[id] = db.Track{ID: id, Title: id, ArtistID: fmt.Sprintf("a%d", i), ArtistName: name}
+		features[id] = db.AudioFeatures{TrackID: id, BPM: f(150), Energy: f(0.9), Brightness: f(0.5)}
+	}
+	first := []string{"t0", "t1", "t2", "t3", "t4", "t5"}
+	second := []string{"t6", "t7", "t8", "t9", "t10", "t11"}
+
+	used := map[string]bool{}
+	if got := pickName(first, byID, features, used); got != "For You · Driving Uptempo" {
+		t.Fatalf("first mood name = %q", got)
+	}
+	if got := pickName(second, byID, features, used); got != "For You · Driving Uptempo · Miku" {
+		t.Fatalf("second mood name = %q, want a qualifier", got)
+	}
+}
