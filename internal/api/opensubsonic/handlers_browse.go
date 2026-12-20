@@ -281,12 +281,18 @@ func normalizeSearchQuery(raw string) string {
 	return q
 }
 
+// maxSearchCount is the server cap for one search3 page. Feishin pages the
+// Tracks, Albums and Artists views in blocks of 500 and stops as soon as a page
+// is shorter than 500, so a lower cap is read as end of library: clamping to
+// 200 made Feishin show only the first 200 tracks.
+const maxSearchCount = 500
+
 func (h *Handler) search(w http.ResponseWriter, r *http.Request, p *auth.Principal, q params, flavour searchFlavour) {
 	query := normalizeSearchQuery(q.str("query", ""))
 	result, err := h.DB.Search3(r.Context(), query,
-		clampLimit(q.int("artistCount", 20), 200), q.int("artistOffset", 0),
-		clampLimit(q.int("albumCount", 20), 200), q.int("albumOffset", 0),
-		clampLimit(q.int("songCount", 20), 200), q.int("songOffset", 0))
+		clampLimit(q.int("artistCount", 20), maxSearchCount), q.int("artistOffset", 0),
+		clampLimit(q.int("albumCount", 20), maxSearchCount), q.int("albumOffset", 0),
+		clampLimit(q.int("songCount", 20), maxSearchCount), q.int("songOffset", 0))
 	if err != nil {
 		h.fail(w, r, err)
 		return
